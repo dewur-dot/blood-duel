@@ -1,5 +1,8 @@
 // 게임 전체 스위치. true/false만 바꾸면 기능이 켜지고 꺼집니다. (코드는 지우지 않고 숨겨 둔 상태)
 window.BLOOD_DUEL_CONFIG = {
+  // 시즌. no 를 올리면 다음에 게임을 열 때 모든 전사가 새로 태어난다 (골드·물건·쿠폰·맞수는 유지).
+  // firestore.rules 에 heroes<번호> 칸도 함께 만들어야 한다. start 는 시즌 시작 시각(밀리초).
+  season: { no: 3, start: 1798431633766, since: '2026.12.28' },
   features: {
     war: false,        // 전쟁터 (배 → 상륙 → 난전 → 적장)
     valhalla: false,   // 발할라 연회장 + 부활의 제단

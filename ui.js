@@ -10,6 +10,15 @@ if(S.sound===undefined) S.sound=true; SND.set(S.sound);
 if(S.vibe===undefined) S.vibe=true;
 if(!S.rivals||typeof S.rivals!=='object') S.rivals={};
 if(!Array.isArray(S.hist)) S.hist=[];
+/* ---------- 새 시즌: 전사와 전적은 처음부터, 산 물건과 골드는 그대로 ---------- */
+const SEASON=CFG.season||{no:2};
+function newSeason(){ // 이미 이번 시즌이면 아무것도 안 한다
+  if((S.season||2)>=SEASON.no) return false; const had=!!(S.hero||S.yard.length||S.fights);
+  if(had) S.past=[{no:S.season||2,hero:S.hero,yard:(S.yard||[]).slice(0,10),fights:S.fights}].concat(S.past||[]).slice(0,3); // 지난 시즌 전사는 지우지 않고 따로 보관
+  const own=S.owned; if(S.hero){ if(S.hero.weapon&&S.hero.weapon.kind&&!own.includes('w:'+S.hero.weapon.kind)) own.push('w:'+S.hero.weapon.kind); (S.hero.loot||[]).concat(Object.entries(S.hero.outfit||{}).filter(x=>x[1]).map(x=>x[0]+':'+x[1])).forEach(k=>{ if(!own.includes(k)) own.push(k); }); }
+  if(S.pendingDuel){ S.dropId=S.pendingDuel; } Object.assign(S,{season:SEASON.no,hero:null,yard:[],fights:0,board:[],hist:[],pendingDuel:null,pendingTo:'',pendingReplay:null,duels:[],handledDuels:[],mercies:0}); if(had) S.seasonNote=1; saveState(); return true;
+}
+newSeason();
 const vib=p=>{ if(S.vibe) try{ navigator.vibrate&&navigator.vibrate(p); }catch(e){} };
 const josa=(w,a,b)=>{ const c=String(w).charCodeAt(String(w).length-1); return w+((c>=0xAC00&&c<=0xD7A3&&(c-0xAC00)%28)?a:b); }; // 이/가, 을/를
 
@@ -58,11 +67,12 @@ const icon=k=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke
 topbar=function(){ return `<header class="top"><span class="brand">피의 결투</span><span class="topr"><button class="gpill" data-act="x-gold" aria-label="골드 ${S.gold||0}, 골드 사기"><i></i>${Math.round(S.gold||0).toLocaleString('ko-KR')}<u>+</u></button><button class="icbtn" data-act="tab" data-t="set" aria-label="설정">${icon('gear')}</button></span></header>`; };
 function curNav(){ if(view==='rank'||view==='detail') return 'rank'; if(view==='card'||view==='home') return ui.tab==='shop'?'shop':ui.tab==='me'||ui.tab==='record'?'me':ui.tab==='set'?'':'duel'; return 'duel'; }
 function navHtml(){ const c=curNav(); return `<nav class="bnav" aria-label="메뉴"><div>${[['duel','결투'],['me','전사'],['shop','상점'],['rank','명예의 전당']].map(([k,l])=>`<button data-act="x-nav" data-n="${k}" class="${c===k?'on':''}"${c===k?' aria-current="page"':''}>${icon(k)}${l}</button>`).join('')}</div></nav>`; }
-const isNew=()=>!S.hero&&!S.fights&&!S.yard.length;
+const isNew=()=>!S.hero&&!S.fights&&!S.yard.length&&!(S.past||[]).length;
 const NONAV=['battle','rolling','born','incoming','war','valhalla','nation'];
 
 render=function(){
   if(view==='battle'&&ui.playing&&ui.playing===ui.rep&&$('#stage')) return; // 싸우는 중에는 화면을 처음부터 다시 그리지 않는다
+  if((view==='rolling'&&ui.rolling||view==='born')&&$('#br3')) return; // 태어나는 중에는 다시 그리지 않는다
   if(!FT.valhalla&&view==='valhalla'||!FT.war&&view==='war') view=S.hero?'card':'home';
   clearTimeout(ui.timer); (ui.tms||[]).forEach(clearTimeout); ui.tms=[];
   if(ui.b5){ ui.b5.dispose(); ui.b5=null; } if(view!=='battle'){ ui.playing=null; SND.stopDrums(); if(V5) BDE.studio.resume(); }
@@ -82,6 +92,7 @@ render=function(){
   if(ui.notice&&view!=='battle') top(`<section class="card note" role="status">${esc(ui.notice)} <button class="linkbtn" data-act="dismissnotice">닫기</button></section>`);
   const vk=view+'|'+(view==='card'||view==='home'?ui.tab||'stat':''); if(ui.vk!==vk){ ui.vk=vk; try{ window.scrollTo(0,0); }catch(_){} }
   if(V5&&view!=='battle') mount5(keep); else if(!V5) mount3d();
+  if(!S.hero&&['home','card','incoming'].includes(view)&&V5&&window.DuelOnline) setTimeout(prepNext,350);
   if(view!=='battle'&&S.pendingReplay){ S.pendingReplay=null; saveState(); }
   if(view==='card'&&ui.tab==='shop'){ // 산 직후·골드 부족은 어디를 보고 있든 눈앞에 뜨게
     if(ui.askEquip){ const q=ui.askEquip; ui.askEquip=null; sheet(`<h2>${esc(q.name)}</h2><p>${fmtG(q.price)}로 샀다. 전사가 죽어도 네 것이다.</p><button class="btn primary" id="eqY">바로 장착</button><button class="linkbtn" data-x="1">나중에</button>`,(e,ov)=>{ if(e.target.id!=='eqY'||!S.hero) return; ov.remove(); if(q.k==='w') S.hero.weapon={...WEAPONS[q.i]}; else { const c=CLOTHES[q.i]; S.hero.outfit[c.slot]=c.id; } sync(S.hero,true); saveState(); SND.play('blade',.5); render(); }); SND.play('coin'); }
@@ -92,7 +103,7 @@ render=function(){
 /* ---------- 첫 화면: 전사가 없을 때 ---------- */
 homeView=function(){
   const last=S.yard[0], portal=`<button class="bigroll" data-act="roll" aria-label="전사로 태어나기"><svg class="portal" viewBox="0 0 200 200" aria-hidden="true"><defs><radialGradient id="pg" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#ffb35c"/><stop offset=".35" stop-color="#c8381b"/><stop offset=".75" stop-color="#3a0c08"/><stop offset="1" stop-color="#120807"/></radialGradient><path id="rr" d="M100,100 m-78,0 a78,78 0 1,1 156,0 a78,78 0 1,1 -156,0"/></defs><circle cx="100" cy="100" r="96" fill="#100c0b" stroke="#5a4636" stroke-width="3"/><g class="ring"><text font-size="15" fill="#d8762a" letter-spacing="3.2"><textPath href="#rr">ᚠᚢᚦᚨᚱᚲᚷᚹᚺᚾᛁᛃᛇᛈᛉᛊᛏᛒᛖᛗᛚᛜᛞᛟᚠᚢᚦᚨᚱᚲᚷᚹ</textPath></text></g><circle cx="100" cy="100" r="66" fill="none" stroke="#7a3a1c" stroke-width="2" stroke-dasharray="3 6" class="ring2"/><circle class="core" cx="100" cy="100" r="58" fill="url(#pg)"/><text class="rune" x="100" y="128" text-anchor="middle" font-size="84" fill="#fff1d6">ᛉ</text></svg><span class="plabel">${last?'다시 태어난다':'전사로 태어난다'}</span></button>`;
-  return (isNew()?'':topbar())+`<section class="birth b5">${isNew()?`<h1 class="ttl">피의 결투</h1><p class="ttls">전사로 태어나 친구에게 결투장을 던져라. 받으면 싸우고, 지면 죽는다.</p>`:last?`<p class="ttls"><b>${esc(last.name)}</b>, ${last.wins}킬을 남기고 쓰러졌다.<br>무기와 옷, 골드는 그대로 남아 있다.</p>`:''}${portal}${ui.revenge?`<p class="ttls">태어나는 대로 <b>${esc(ui.revenge.name)}</b>에게 복수할 수 있다.</p>`:''}${isNew()?`<button class="linkbtn" data-act="x-restore">하던 게임이 있다 (복구 코드)</button>`:''}</section>`;
+  return (isNew()?'':topbar())+`<section class="birth b5">${S.seasonNote?`<h1 class="ttl s5">시즌 ${SEASON.no}</h1><p class="ttls">세상이 다시 시작됐다. 모두 새 전사로 태어난다. 골드와 산 물건은 그대로다.</p>`:isNew()?`<h1 class="ttl">피의 결투</h1><p class="ttls">전사로 태어나 친구에게 결투장을 던져라. 받으면 싸우고, 지면 죽는다.</p>`:last?`<p class="ttls"><b>${esc(last.name)}</b>, ${last.wins}킬을 남기고 쓰러졌다.<br>무기와 옷, 골드는 그대로 남아 있다.</p>`:''}${portal}${ui.revenge?`<p class="ttls">태어나는 대로 <b>${esc(ui.revenge.name)}</b>에게 복수할 수 있다.</p>`:''}${isNew()?`<button class="linkbtn" data-act="x-restore">하던 게임이 있다 (복구 코드)</button>`:''}</section>`;
 };
 
 /* ---------- 결투 (홈) ---------- */
@@ -189,7 +200,7 @@ rankView=function(){
   const list=all.filter(e=>FT.valhalla?(valh?!e.alive:e.alive):valh?!e.alive:e.alive).slice(0,30), myId=S.hero&&S.hero.id;
   const tabs=`<div class="subt"><button class="${valh?'':'on'}" data-act="realm" data-r="live">살아있는 전사</button><button class="${valh?'on':''}" data-act="realm" data-r="valh">쓰러진 전설</button></div>`;
   const rows=list.map((e,i)=>`<button class="rrow${e.id===myId?' me':''}${i<3?' t'+(i+1):''}" data-act="detail" data-id="${e.id}"><span class="rk">${i+1}</span><span class="pt">${e3(e,'thumb',{dead:!e.alive})}</span><span class="rf">${e.flag?flagSvg(e.flag,'flgrow'):'<i class="noflag"></i>'}</span><span class="rn"><b class="${winCls(e.kills)}">${esc(e.name)}</b><em>${esc(e.nick||'')}${e.id===myId?' · 나':''}</em></span><span class="rkl"><b>${e.kills}</b>킬</span></button>`).join('');
-  return topbar()+`<div class="sec"><h2>명예의 전당</h2><span>전사를 누르면 결투장을 던질 수 있다</span></div>`+tabs+`<section class="rank5">${rows||`<p class="note center">${ui.boardErr?'명부를 불러오지 못했다. 인터넷을 확인해라.':ui.board?'아직 아무도 없다.':'명부를 펼치는 중…'}</p>`}</section>`;
+  return topbar()+`<div class="sec"><h2>명예의 전당</h2><span>시즌 ${SEASON.no}${SEASON.since?` · ${SEASON.since} 시작`:''}</span></div>`+tabs+`<section class="rank5">${rows||`<p class="note center">${ui.boardErr?'명부를 불러오지 못했다. 인터넷을 확인해라.':ui.board?'아직 아무도 없다.':'명부를 펼치는 중…'}</p>`}</section>`;
 };
 views.rank=()=>rankView();
 
@@ -215,22 +226,59 @@ views.incoming=incomingView=function(){
 };
 views.detail=detailView;
 
-/* ---------- 탄생 ---------- */
-function birthHtml(h,shown){ return `<section class="br3${shown?' shown':''}" id="br3">${V5?e3(h,'birth'):`<div class="e3d ready old2d">${drawChar(h,false,360)}</div>`}<div class="flash"></div>${shown?birthInfo(h):`<div class="fate" id="fate" aria-live="polite"><small>신들이 뼈를 던진다</small></div><button class="linkbtn" data-act="skiproll">바로 본다</button>`}</section>`; }
+/* ---------- 탄생: 한 부위씩 이리저리 바뀌다가 정해진다 ---------- */
+const lv=(v,a)=>v>=8?a[2]:v<=3?a[0]:a[1];
+const BSTEPS=[ // key, 이름, 그 부위의 유전자, 카메라(0 전신 ~ 1 얼굴), 설명
+  ['body','몸통',['build','muscle','bulk','shoulder','neck','headSize','bust','uw','tattoo'],0,g=>g.bulk>2.5||g.p.muscle>=9?'근육 덩어리':g.p.build>=8?'산더미 같은 거구':g.p.build<=3?'말라깽이':g.p.shoulder>=8?'떡 벌어진 어깨':'다부진 몸'],
+  ['arm','팔',['armLen','armOk','armPose'],0,g=>g.armOk&&g.armOk.includes(false)?'외팔이':lv(g.p.armLen,['짧은 팔','단단한 팔','무릎까지 오는 팔'])],
+  ['leg','다리',['legLen','legOk','legPose'],0,g=>g.legOk&&g.legOk.includes(false)?'외다리':lv(g.p.legLen,['짧은 다리','튼튼한 다리','긴 다리'])],
+  ['tall','키',['cm'],0,g=>fmtH(g.cm)],
+  ['skin','피부',['skin','freck'],.45,g=>g.freck?'주근깨 난 피부':g.skin<=2?'눈처럼 흰 피부':g.skin<=4?'볕에 그을린 피부':g.skin<=6?'구릿빛 피부':'밤처럼 짙은 피부'],
+  ['face','얼굴형',['faceW','faceLen','jaw','scar'],1,g=>g.scar?'흉터 있는 얼굴':g.p.jaw>=8?'돌 같은 턱':g.p.faceLen>=7?'긴 얼굴':g.p.faceW>=7?'넓적한 얼굴':g.p.faceW<=3?'갸름한 얼굴':'반듯한 얼굴'],
+  ['eye','눈',['eyeSize','eyeSpace','eyeTilt','eyeHeight','eyeColor','brow','browTilt','mono','oddEye','eye2'],1,g=>g.p.eyeSize>=8?'부리부리한 눈':g.p.eyeSize<=3?'가는 눈':g.p.eyeTilt>=7?'치켜뜬 눈':g.p.eyeTilt<=3?'처진 눈':'매서운 눈'],
+  ['nose','코',['noseSize','noseWidth','noseHeight'],1,g=>g.p.noseSize>=7?'주먹코':g.p.noseWidth>=7?'넓은 코':g.p.noseSize<=3?'작은 코':'곧은 코'],
+  ['mouth','입',['mouthW','lip','mouthHeight','smile','expr'],1,g=>g.p.lip>=7?'두툼한 입술':g.p.mouthW>=7?'큰 입':g.p.mouthW<=3?'작은 입':'굳게 다문 입'],
+  ['ear','귀',['earSize'],1,g=>lv(g.p.earSize,['작은 귀','둥근 귀','커다란 귀'])],
+  ['hair','머리카락',['hairStyle','hairColor','hairVol','beard','khat'],.82,g=>(HAIRN[g.hairStyle]||'')+(g.beard?` · ${BEARDN[g.beard]}`:'')]
+];
+const CP=o=>JSON.parse(JSON.stringify(o));
+function birthPlan(h){ // 전사 한 명의 탄생 순서표. 정해진 부위는 굳히고, 다음 부위만 바꿔 본다
+  const F=h.g, put=(g,src,keys)=>{ keys.forEach(k=>{ if(k in F.p) g.p[k]=src.p[k]; else if(k in src) g[k]=CP(src[k]); }); return g; };
+  const g0=CP(F); Object.keys(g0.p).forEach(k=>g0.p[k]=5.5); g0.p.muscle=5; Object.assign(g0,{bulk:0,expr:'calm',armOk:[true,true],legOk:[true,true],cm:175}); let cur=g0; const steps=[];
+  BSTEPS.forEach(([key,name,keys,cam,say])=>{ const geo=!['tall','skin','hair'].includes(key), cands=[]; let side=Math.random()<.5;
+    for(let n=0;n<(key==='hair'?2:3);n++){ const r=newGenes(F.sex,F.eth); if(geo){ side=!side; keys.forEach(k=>{ if(k in r.p) r.p[k]=cam?(side?RI(9,12):RI(-1,2)):(side?RI(8,10):RI(1,3)); }); // 얼굴은 바뀌는 게 눈에 보이게 더 크게
+      if(key==='body') r.bulk=side&&F.sex!=='f'?R(0,3):0; } if(key==='skin') r.skin=side?RI(6,10):RI(1,4),side=!side; const g=put(CP(cur),r,keys); cands.push({g,txt:say(g),tall:tallOf(g.cm)}); }
+    cur=put(CP(cur),F,keys); steps.push({key,name,cam,geo,skin:key==='skin',eye:key==='eye',hair:key==='hair',tall:key==='tall',cands,fin:{g:cur,txt:say(cur),tall:tallOf(F.cm)}}); });
+  const hs=steps[steps.length-1].cands.map(c=>Object.assign({},h,{g:c.g})); return {h,g0,steps,hairs:hs};
+}
+const tallOf=cm=>Math.max(.34,Math.min(1.14,.93*Math.pow(cm/175,.6)));
+/* 다음에 태어날 전사를 첫 화면에서 미리 만들어 둔다. 버튼을 누른 뒤에는 보여주기만 하면 되니 버벅이지 않는다 */
+function prepNext(){ if(!V5||S.hero||ui.next||ui.rolling) return; const h=newHero(); if(h.g.cm) h.cm=h.g.cm; const n=ui.next={h}; n.p=BDE.prepBirth(birthPlan(h)).then(b=>n.b=b).catch(e=>{ console.warn('탄생 준비 실패',e); n.bad=true; }); }
+function birthHtml(h,shown){ return `<section class="br3${shown?' shown':''}" id="br3">${!V5?`<div class="e3d ready old2d">${drawChar(h,false,360)}</div>`:shown?e3(h,'birth'):`<canvas class="e3d" id="bcv" aria-label="태어나는 전사"></canvas>`}<div class="flash"></div>${shown?birthInfo(h):`<ol class="bdots" id="bdots" aria-hidden="true">${BSTEPS.map(()=>'<li></li>').join('')}</ol><div class="fate" id="fate" aria-live="polite"><small>신들이 뼈를 던진다</small></div><button class="linkbtn" data-act="skiproll">바로 본다</button>`}</section>`; }
 function birthInfo(h){ return `<div class="info"><h1>${flg(h)}${esc(h.name)}</h1><p>${esc(h.nick)} · ${fmtH(h.cm)} · ${fmtKg(h.kg)}</p>${h.tags&&h.tags.length?`<div class="tags">${h.tags.slice(0,6).map(t=>`<span class="tag${t[1]?' rare':''}">${t[0]}</span>`).join('')}</div>`:'<br>'}<button class="cta" data-act="bornok"><b>${ui.incoming?`${esc(ui.incoming.name)}에게 간다`:'세상에 나간다'}</b></button></div>`; }
 views.rolling=()=>birthHtml(ui.rollFin,false); views.born=bornView=()=>S.hero?birthHtml(S.hero,true):homeView();
+/* 버튼을 누르면: 룬이 달아오르다(준비가 덜 됐으면 여기서 기다림) 번쩍 → 탄생. 움직임은 모두 CSS라 끊기지 않는다 */
+async function igniteThen(go){
+  if(ui.ignite) return; ui.ignite=true; prepNext(); const n=ui.next, b=document.querySelector('.bigroll'), t0=performance.now(); if(b) b.classList.add('lit'); SND.play('drum'); vib([50,60,50,60,90]);
+  if(n&&n.p) await Promise.race([n.p,new Promise(r=>setTimeout(r,25000))]); const left=850-(performance.now()-t0); if(left>0) await new Promise(r=>setTimeout(r,left));
+  const w=document.createElement('div'); w.className='whiteout'; document.body.append(w); SND.play('heavy'); await new Promise(r=>setTimeout(r,170)); ui.ignite=false; go(); setTimeout(()=>w.remove(),900);
+}
 roll=function(){
-  if(ui.rolling) return; ui.rolling=true; ui.tab='stat';
+  if(ui.rolling) return; prepNext(); const n=ui.next; ui.next=null; ui.rolling=true; ui.tab='stat';
   if(!S.flag&&/^ko/i.test(navigator.language||'')) S.flag='🇰🇷'; // 전사 화면에서 바꿀 수 있음
-  const h=newHero(); h.flag=S.flag||''; if(h.g.cm) h.cm=h.g.cm; ui.rollFin=h; view='rolling';
-  let started=false; const go=()=>{ if(started||!ui.rolling) return; started=true;
-    const rare=(h.tags||[]).filter(t=>t[1]).map(t=>[t[0],1]), F=[['키',fmtH(h.cm),h.cm>=230||h.cm<120],['몸무게',fmtKg(h.kg),h.kg>=160],...rare.slice(0,2).map(t=>['타고난 것',t[0],1]),['이름',h.name,0]]; let i=0;
-    const nx=()=>{ if(!ui.rolling) return; const el=$('#fate'); if(!el) return; if(i>=F.length){ doneRoll(); return; } const f=F[i++]; el.innerHTML=`<small>${f[0]}</small><b class="${f[2]?'rare':''}">${esc(f[1])}</b>`; SND.play('drum',f[2]?1:.7); vib(f[2]?60:20); ui.rollT=setTimeout(nx,f[0]==='이름'?1100:f[2]?1050:820); }; ui.rollT=setTimeout(nx,450); };
-  ui.onBirth=go; render(); try{ window.scrollTo(0,0); }catch(e){} setTimeout(go,V5?9000:300); // 그림이 늦어도 멈추지 않음
+  const h=n?n.h:newHero(); h.flag=S.flag||''; if(h.g.cm) h.cm=h.g.cm; ui.rollFin=h; view='rolling'; render(); try{ window.scrollTo(0,0); }catch(e){}
+  const el=()=>$('#fate'), nameIt=()=>{ const f=el(); if(!f) return; f.innerHTML='<small>이름</small><b id="bnm"></b>'; const c=[...h.name]; let i=0; const nx=()=>{ if(!ui.rolling) return; if(i>=c.length){ ui.rollT=setTimeout(doneRoll,750); return; } const q=$('#bnm'); if(!q) return; q.textContent+=c[i++]; SND.play('drum',.6); vib(15); ui.rollT=setTimeout(nx,c.length>7?170:260); }; nx(); };
+  if(n&&n.b&&!n.bad){ const b=ui.birth=n.b; BDE.studio.paused=false; BDE.studio.roll($('#bcv'),b);
+    b.play({ step:(i,s)=>{ const f=el(); if(f) f.innerHTML=`<small>${s.name}</small><b class="spin">&nbsp;</b>`; const d=document.querySelectorAll('#bdots li')[i]; if(d) d.className='on'; },
+      spin:txt=>{ const q=el()&&el().querySelector('b'); if(q) q.textContent=txt; SND.play('tap'); },
+      lock:(i,s)=>{ const f=el(); if(f) f.innerHTML=`<small>${s.name}</small><b class="lock">${esc(s.fin.txt)}</b>`; const d=document.querySelectorAll('#bdots li')[i]; if(d) d.className='ok'; SND.play('drum'); vib(28); }, done:nameIt }); return; }
+  if(n&&!n.b&&V5) n.p.then(()=>{ if(n.b) n.b.dispose(); }); // 준비가 끝내 안 되면 글자로만
+  const F=[['키',fmtH(h.cm)],['몸무게',fmtKg(h.kg)],...(h.tags||[]).slice(0,2).map(t=>['타고난 것',t[0]])]; let i=0; const nx=()=>{ if(!ui.rolling) return; const f=el(); if(!f) return; if(i>=F.length){ nameIt(); return; } const x=F[i++]; f.innerHTML=`<small>${x[0]}</small><b class="lock">${esc(x[1])}</b>`; SND.play('drum',.7); ui.rollT=setTimeout(nx,800); }; nx();
 };
 doneRoll=function(){
-  if(!ui.rolling) return; clearTimeout(ui.rollT); S.hero=ui.rollFin; ui.rollFin=null; ui.rolling=false; ui.onBirth=null; view='born'; sync(S.hero,true); saveState(); SND.play('heavy'); SND.play('horn'); vib([40,40,140]);
-  const b=$('#br3'); if(!b){ render(); return; } const f=$('#fate'), sk=b.querySelector('.linkbtn'); if(f) f.remove(); if(sk) sk.remove(); b.classList.add('shown'); b.insertAdjacentHTML('beforeend',birthInfo(S.hero));
+  if(!ui.rolling) return; delete S.seasonNote; clearTimeout(ui.rollT); S.hero=ui.rollFin; ui.rollFin=null; ui.rolling=false; view='born'; sync(S.hero,true); saveState(); SND.play('heavy'); SND.play('horn'); vib([40,40,140]);
+  const B=ui.birth; ui.birth=null; if(B){ B.finish(); BDE.studio.adopt(S.hero,B.a); B.dispose(true); }
+  const b=$('#br3'); if(!b||!B&&V5){ render(); return; } ['#fate','#bdots'].forEach(q=>{ const x=$(q); if(x) x.remove(); }); const sk=b.querySelector('.linkbtn'); if(sk) sk.remove(); b.classList.add('shown'); b.insertAdjacentHTML('beforeend',birthInfo(S.hero));
 };
 
 /* ---------- 결투 ---------- */
@@ -324,8 +372,8 @@ app.addEventListener('click',e=>{ // 숨긴 기능은 어떤 길로도 열리지
   const b=e.target.closest&&e.target.closest('[data-act]'); if(!b) return; const a=b.dataset.act;
   if((['war','warSkip','warGen'].includes(a)&&!FT.war)||(['valhalla','altar'].includes(a)&&!FT.valhalla)||(['revive','revask','revno'].includes(a)&&!FT.revive)||(a==='season'&&!FT.season1)){ e.stopImmediatePropagation(); return; }
   SND.play('tap');
-  if(a==='roll'){ e.stopImmediatePropagation(); if(ui.rolling||(S.pendingDuel&&S.hero)) return; if(ui.incoming||S.yard.length||document.querySelector('.fs')) roll(); else warpIn(roll); }
-  if(a==='reset'){ e.stopImmediatePropagation(); if(S.pendingDuel) return; const k={}; ['gold','owned','renameT','redeemed','gfx','sound','vibe','fast','saveCode','saveRev','saveAt','rivals','noInvite','blocked'].forEach(x=>{ if(S[x]!==undefined) k[x]=S[x]; }); S=Object.assign({hero:null,yard:[],fights:0,board:[],seeded:true,flag:'',duels:[],handledDuels:[],hist:[],rivals:{}},k); ui.confirmReset=false; ui.tab='stat'; ui.revenge=null; view='home'; saveState(); render(); }
+  if(a==='roll'){ e.stopImmediatePropagation(); if(ui.rolling||ui.ignite||(S.pendingDuel&&S.hero)) return; igniteThen(roll); }
+  if(a==='reset'){ e.stopImmediatePropagation(); if(S.pendingDuel) return; const k={}; ['season','past','gold','owned','renameT','redeemed','gfx','sound','vibe','fast','saveCode','saveRev','saveAt','rivals','noInvite','blocked'].forEach(x=>{ if(S[x]!==undefined) k[x]=S[x]; }); S=Object.assign({hero:null,yard:[],fights:0,board:[],seeded:true,flag:'',duels:[],handledDuels:[],hist:[],rivals:{}},k); ui.confirmReset=false; ui.tab='stat'; ui.revenge=null; view='home'; saveState(); render(); }
   if(a==='bornok'){ e.stopImmediatePropagation(); if(FT.nation&&!S.flag){ view='nation'; } else view=ui.incoming?'incoming':'card'; ui.tab='stat'; render(); window.scrollTo(0,0); }
   if(['buy','wear','scat','equipyes','strip','tab'].includes(a)) ui.tryOn=null;
   if(a==='scat'||a==='tab') ui.msg=''; if(a==='tab') view=S.hero?'card':'home';
@@ -339,7 +387,7 @@ app.addEventListener('click',e=>{
   else if(a==='untry'){ ui.tryOn=null; render(); }
   else if(a==='buy') buySheet(d.p);
   else if(a==='allriv'){ ui.allRiv=true; render(); }
-  else if(a==='rematch'){ if(!S.hero){ const r=S.rivals[d.uid]||{}; ui.revenge={uid:d.uid,name:r.name||'그 자'}; roll(); return; } const r=S.rivals[d.uid]||ui.revenge||{}; ui.revenge=null; ui.tab='stat'; b.disabled=true; view='card'; DuelOnline.sendTo({uid:d.uid,name:r.name||'상대'}); }
+  else if(a==='rematch'){ if(!S.hero){ const r=S.rivals[d.uid]||{}; ui.revenge={uid:d.uid,name:r.name||'그 자'}; igniteThen(roll); return; } const r=S.rivals[d.uid]||ui.revenge||{}; ui.revenge=null; ui.tab='stat'; b.disabled=true; view='card'; DuelOnline.sendTo({uid:d.uid,name:r.name||'상대'}); }
   else if(a==='let'){ ui.letter=LETTERS[+d.i]; const y=scrollY; render(); window.scrollTo(0,y); }
   else if(a==='send'){ const t=$('#letter'); if(t) ui.letter=t.value.slice(0,200); const m=$('#sendmsg'); if(m) m.textContent='결투장을 쓰는 중…'; DuelOnline.send(d.s==='kakao'?'kakao':'share'); }
   else if(a==='spd'){ S.fast=!S.fast; saveState(); b.classList.toggle('on',S.fast); b.setAttribute('aria-pressed',S.fast); if(ui.b5) ui.b5.rate=S.fast?2.1:1.05; }
@@ -355,4 +403,4 @@ app.addEventListener('click',e=>{
 if(ui.incoming) ui.tab='stat';
 document.addEventListener('visibilitychange',()=>{ if(document.hidden) SND.stopDrums(); });
 render();
-if(V5) setTimeout(()=>BDE.load().catch(e=>console.warn('전사 자료 미리 받기 실패',e)),300);
+if(V5) BDE.load().then(()=>{ if(!S.hero) prepNext(); }).catch(e=>console.warn('전사 자료 미리 받기 실패',e));

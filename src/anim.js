@@ -3,11 +3,18 @@ import * as THREE from 'three';
 import { getJSON, getBin } from './human.js';
 const V=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z), Q=()=>new THREE.Quaternion();
 export const MO={ready:null};
-export function loadMoves(){ return MO.ready||(MO.ready=(async()=>{ const [j,b]=await Promise.all([getJSON('moves.json'),getBin('moves.bin')]); MO.bones=j.bones; MO.par=j.parents; MO.fps=j.fps; MO.clips={}; for(const k in j.clips){ const c=j.clips[k]; MO.clips[k]=Object.assign({},c,{q:new Int16Array(b,c.q[0],c.q[1]),r:new Int16Array(b,c.r[0],c.r[1]),dur:(c.n-1)/j.fps}); } return MO; })()); }
+export function loadMoves(){ return MO.ready||(MO.ready=(async()=>{ const [j,b]=await Promise.all([getJSON('moves.json'),getBin('moves.bin')]); MO.bones=j.bones; MO.par=j.parents; MO.fps=j.fps; MO.clips={}; for(const k in j.clips){ const c=j.clips[k]; MO.clips[k]=Object.assign({},c,{q:new Int16Array(b,c.q[0],c.q[1]),r:new Int16Array(b,c.r[0],c.r[1]),dur:(c.n-1)/j.fps}); } for(const k in MO.clips) smooth(MO.clips[k],SOFT[k]||(MO.clips[k].e?.75:1.3)); calm(); return MO; })()); }
+// 촬영 기록에 섞인 잔떨림을 시간축으로 다듬는다 (숫자 = 앞뒤로 섞는 폭, 프레임)
+const SOFT={guard:2.2,hurt:2.2,idle:3,limp:1.8,run:1};
+function smooth(c,sg){ const n=c.n, R=Math.ceil(sg*2.5), w=[]; for(let i=-R;i<=R;i++) w.push(Math.exp(-i*i/(2*sg*sg))); const at=i=>c.loop?((i%(n-1))+(n-1))%(n-1):c.pp?(i=((i%(2*n-2))+2*n-2)%(2*n-2),i>n-1?2*n-2-i:i):Math.max(0,Math.min(n-1,i)); const q=new Float32Array(c.q.length), r=new Float32Array(c.r.length);
+  for(let f=0;f<n;f++){ for(let b=0;b<NB;b++){ const o=(f*NB+b)*4; let x=0,y=0,z=0,v=0; for(let i=-R;i<=R;i++){ const p=(at(f+i)*NB+b)*4, d=c.q[o]*c.q[p]+c.q[o+1]*c.q[p+1]+c.q[o+2]*c.q[p+2]+c.q[o+3]*c.q[p+3], g=d<0?-w[i+R]:w[i+R]; x+=c.q[p]*g; y+=c.q[p+1]*g; z+=c.q[p+2]*g; v+=c.q[p+3]*g; } const l=Math.hypot(x,y,z,v)||1; q[o]=x/l; q[o+1]=y/l; q[o+2]=z/l; q[o+3]=v/l; } let W=0; for(let i=-R;i<=R;i++){ const p=at(f+i)*4; W+=w[i+R]; for(let a=0;a<4;a++) r[f*4+a]+=c.r[p+a]*w[i+R]; } for(let a=0;a<4;a++) r[f*4+a]/=W; }
+  c.q=q; c.r=r; }
+/** 가만히 선 자세: 서 있는 기록 전체의 평균 자세로 굳히고, 움직임은 숨쉬기만 (update 의 breathe) */
+function calm(){ const c=MO.clips.idle, o=pose(), n=c.n; for(let b=0;b<NB;b++){ let x=0,y=0,z=0,v=0; for(let f=0;f<n;f++){ const p=(f*NB+b)*4, d=c.q[b*4]*c.q[p]+c.q[b*4+1]*c.q[p+1]+c.q[b*4+2]*c.q[p+2]+c.q[b*4+3]*c.q[p+3], g=d<0?-1:1; x+=c.q[p]*g; y+=c.q[p+1]*g; z+=c.q[p+2]*g; v+=c.q[p+3]*g; } o.q[b].set(x,y,z,v).normalize(); } for(let a=0;a<4;a++){ let r=0; for(let f=0;f<n;f++) r+=c.r[f*4+a]; o.r[a]=r/n/4000; } o.r[0]=o.r[2]=0; const up=(n,x)=>{ const q=o.q[MO.bones.indexOf(n)]; _a.setFromEuler(_e.set(x,0,0)); q.premultiply(_a); }; up('spine_01',-.03); up('spine_02',-.05); up('spine_03',-.05); up('neck_01',.05); up('head',.04); /* 구부정하지 않게 가슴을 편다 */ POSES.idle={_o:o}; delete MO.clips.idle; }
 const NB=22, sm=t=>{ t=Math.max(0,Math.min(1,t)); return t*t*(3-2*t); };
-const _a=Q(),_b=Q(),_c=Q(),_v=V(),_w=V(),_u=V(),_m=new THREE.Matrix4();
+const _a=Q(),_b=Q(),_c=Q(),_v=V(),_w=V(),_u=V(),_m=new THREE.Matrix4(), _e=new THREE.Euler();
 /** 클립의 t초 자세를 out.q(NB개 쿼터니언)와 out.r(뿌리 위치, 다리 길이 단위)에 담는다 */
-function sample(c,t,out){ let f; const n=c.n-1; f=t*MO.fps; if(c.loop){ f=((f%n)+n)%n; } else if(c.pp){ f=((f%(2*n))+2*n)%(2*n); if(f>n) f=2*n-f; } else f=Math.max(0,Math.min(n,f));
+function sample(c,t,out){ let f; const n=c.n-1; f=t*MO.fps; if(c.loop){ f=((f%n)+n)%n; } else if(c.pp){ f=n*(1-Math.cos(Math.PI*f/n))/2; } else f=Math.max(0,Math.min(n,f));
   const i=Math.floor(f), k=f-i, j=Math.min(n,i+1); for(let b=0;b<NB;b++){ const x=(i*NB+b)*4,y=(j*NB+b)*4; _a.set(c.q[x],c.q[x+1],c.q[x+2],c.q[x+3]).normalize(); _b.set(c.q[y],c.q[y+1],c.q[y+2],c.q[y+3]).normalize(); out.q[b].slerpQuaternions(_a,_b,k); }
   for(let a=0;a<4;a++) out.r[a]=(c.r[i*4+a]*(1-k)+c.r[j*4+a]*k)/4000; return out; }
 const pose=()=>({q:Array.from({length:NB},Q),r:[0,1.1,0,0]});
@@ -30,7 +37,8 @@ export class Actor{
     const add=(n,s,g)=>{ const b=f.bone(n); _a.setFromEuler(new THREE.Euler(s.p.x*g,s.p.y*g,s.p.z*g)); b.quaternion.premultiply(_a); };
     add('spine_01',this.spr.spine,.35); add('spine_02',this.spr.spine,.35); add('spine_03',this.spr.spine,.35); add('neck_01',this.spr.neck,.5); add('head',this.spr.neck,.6); add('pelvis',this.spr.pelvis,.5);
     if(this.slump){ _a.setFromEuler(new THREE.Euler(this.slump*.35,0,0)); f.bone('spine_02').quaternion.premultiply(_a); f.bone('neck_01').quaternion.premultiply(_a); }
-    const br=Math.sin(performance.now()/1000*(this.breath||2.2))*.012*(this.breathA||1); _a.setFromEuler(new THREE.Euler(-br,0,0)); f.bone('spine_03').quaternion.premultiply(_a);
+    // 숨쉬기: 들숨은 조금 빠르고 날숨은 길게. 가슴이 부풀고 어깨가 살짝 오르내릴 뿐, 다른 곳은 움직이지 않는다
+    { this.bp=(this.bp||0)+dt*(this.breath||(this.name==='idle'?1.5:2.2)); const s0=Math.sin(this.bp+.35*Math.sin(this.bp)), br=s0*(this.name==='idle'?.017:.012*(this.breathA||1)); const tw=(n,x,z)=>{ _a.setFromEuler(_e.set(x,0,z||0)); f.bone(n).quaternion.premultiply(_a); }; tw('spine_02',-br*.5); tw('spine_03',-br); tw('neck_01',br*1.1); tw('clavicle_l',0,br*1.5); tw('clavicle_r',0,-br*1.5); tw('upperarm_l',br*.6,-br*1.3); tw('upperarm_r',br*.6,br*1.3); }
     if(this.tremble){ const q=this.tremble; _a.setFromEuler(new THREE.Euler(Math.sin(performance.now()/23)*.03*q,Math.sin(performance.now()/31)*.03*q,0)); f.bone('spine_01').quaternion.premultiply(_a); }
     // 뿌리: 위치와 바닥 붙이기
     const L=f.leg, pel=f.bone('pelvis'), rt=f.bones[0]; this.off.set(o.r[0]*L*this.rootK,0,o.r[2]*L*this.rootK);

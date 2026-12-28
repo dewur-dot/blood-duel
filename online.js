@@ -10,6 +10,10 @@
     }catch(error){ ready=Promise.reject(error); }
   }else ready=Promise.reject(new Error('온라인 결투 설정이 아직 완료되지 않았습니다.'));
 
+  // 시즌마다 명예의 전당 저장 칸이 다르다. 새 규칙을 아직 게시하지 않았으면 예전 칸을 쓰되, 이번 시즌에 태어난 전사만 보여준다
+  const SEASON=(window.BLOOD_DUEL_CONFIG||{}).season||{no:2,start:0}, OLDC='heroes2'; let HC=OLDC;
+  const boardReady=ready.then(async db=>{ if(SEASON.no>2) try{ await db.collection('heroes'+SEASON.no).limit(1).get(); HC='heroes'+SEASON.no; }catch(e){ console.warn('새 시즌 규칙이 아직 없다. 예전 칸을 쓴다',e&&e.code); } return db; }); boardReady.catch(()=>{});
+  const bornAt=id=>{ const t=parseInt(String(id).slice(0,8),36); return Number.isFinite(t)?t:0; };
   const clone=value=>JSON.parse(JSON.stringify(value));
   const remember=id=>{
     if(!S.duels.includes(id)){ S.duels.push(id); S.duels=S.duels.slice(-100); saveState(); }
@@ -34,29 +38,21 @@
   async function profileShareFile(hero){
     if(typeof File==='undefined'||typeof drawPortrait!=='function') return null;
     const bust=typeof bustCanvas==='function'?await bustCanvas(hero,680,850).catch(()=>null):null;
-    const portrait=bust?'':drawPortrait(hero,false).replace('<svg ','<svg x="54" y="88" width="340" height="425" ');
-    const stats=hero.st||{};
+    const portrait=bust?'':drawPortrait(hero,false).replace('<svg ','<svg x="70" y="40" width="440" height="550" ');
+    const stats=hero.st||{}, say=(ui.letter||'').replace(/\s+/g,' ').trim(), L=[]; // 편지는 세 줄까지
+    { let t=''; for(const w of (say||'덤비든가, 도망치든가.').split(' ')){ let q=w; if((t+' '+q).trim().length>17&&t){ L.push(t); t=''; } while(q.length>17){ L.push(q.slice(0,17)); q=q.slice(17); } t=(t+' '+q).trim(); } if(t) L.push(t); if(L.length>3){ L.length=3; L[2]=L[2].slice(0,15)+'…'; } }
+    const stat=(x,n,v)=>`<text x="${x}" y="470" fill="#a8957f" font-size="24" font-family="sans-serif">${n}</text><text x="${x}" y="512" fill="#f0e6d2" font-size="36" font-weight="700" font-family="sans-serif">${xml(v)}</text>`;
+    const nm=String(hero.name||''), ns=nm.length>8?50:66;
     const svg=`<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
-      <defs>
-        <radialGradient id="bg" cx="35%" cy="20%" r="85%"><stop stop-color="#3b281c"/><stop offset="1" stop-color="#0e0d0c"/></radialGradient>
-        <linearGradient id="panel" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#28211c"/><stop offset="1" stop-color="#171310"/></linearGradient>
-      </defs>
-      <rect width="1200" height="630" fill="url(#bg)"/>
-      <rect x="28" y="28" width="1144" height="574" rx="18" fill="none" stroke="#6a594a" stroke-width="3"/>
-      <rect x="54" y="88" width="340" height="425" rx="8" fill="url(#panel)" stroke="#9a8069" stroke-width="3"/>
-      ${portrait}
-      <text x="450" y="100" fill="#d8762a" font-size="28" font-weight="700" font-family="serif" letter-spacing="7">피의 결투장</text>
-      <text x="450" y="180" fill="#f0e6d2" font-size="58" font-weight="800" font-family="serif">${xml(hero.name)}</text>
-      <text x="450" y="225" fill="#d8762a" font-size="27" font-weight="700" font-family="sans-serif">${xml(hero.nick||'이름 없는 전사')}</text>
-      <line x1="450" y1="258" x2="1110" y2="258" stroke="#5a5046" stroke-width="2"/>
-      <text x="450" y="315" fill="#aaa090" font-size="25" font-family="sans-serif">신장</text><text x="610" y="315" fill="#f0e6d2" font-size="31" font-weight="700" font-family="sans-serif">${xml(typeof fmtH==="function"?fmtH(hero.cm):hero.cm+" cm")}</text>
-      <text x="790" y="315" fill="#aaa090" font-size="25" font-family="sans-serif">전적</text><text x="920" y="315" fill="#f0e6d2" font-size="31" font-weight="700" font-family="sans-serif">${xml(hero.wins||0)} 승</text>
-      <text x="450" y="380" fill="#aaa090" font-size="25" font-family="sans-serif">체력</text><text x="610" y="380" fill="#f0e6d2" font-size="31" font-weight="700" font-family="sans-serif">${xml(hero.maxhp||stats.hp||0)}</text>
-      <text x="790" y="380" fill="#aaa090" font-size="25" font-family="sans-serif">힘</text><text x="920" y="380" fill="#f0e6d2" font-size="31" font-weight="700" font-family="sans-serif">${xml(stats.str||0)}</text>
-      <text x="450" y="445" fill="#aaa090" font-size="25" font-family="sans-serif">속도</text><text x="610" y="445" fill="#f0e6d2" font-size="31" font-weight="700" font-family="sans-serif">${xml(stats.spd||0)}</text>
-      <text x="790" y="445" fill="#aaa090" font-size="25" font-family="sans-serif">지능</text><text x="920" y="445" fill="#f0e6d2" font-size="31" font-weight="700" font-family="sans-serif">${xml(stats.int||50)}</text>
-      <rect x="450" y="490" width="660" height="70" rx="8" fill="#8d2018" stroke="#df6b3d" stroke-width="2"/>
-      <text x="780" y="536" text-anchor="middle" fill="#fff4e8" font-size="28" font-weight="800" font-family="sans-serif">결투할 것인가, 도주할 것인가</text>
+      <defs><radialGradient id="bg" cx="24%" cy="46%" r="78%"><stop stop-color="#7a4a28"/><stop offset=".45" stop-color="#2e1c12"/><stop offset="1" stop-color="#0d0a08"/></radialGradient></defs>
+      <rect width="1200" height="630" fill="url(#bg)"/>${portrait}
+      <text x="590" y="92" fill="#ff9a54" font-size="27" font-weight="700" font-family="serif" letter-spacing="8">피의 결투장</text>
+      <text x="588" y="${ns>60?170:160}" fill="#fff3df" font-size="${ns}" font-weight="800" font-family="serif">${xml(nm)}</text>
+      <text x="590" y="212" fill="#d9b48c" font-size="26" font-family="sans-serif">${xml([hero.nick||'이름 없는 전사',`${hero.wins||0}킬`].join(' · '))}</text>
+      <rect x="590" y="246" width="5" height="${L.length*50+4}" fill="#d8482a"/>
+      ${L.map((l,k)=>`<text x="618" y="${286+k*50}" fill="#ffd9b0" font-size="36" font-weight="700" font-family="serif">${xml(l)}</text>`).join('')}
+      ${stat(590,'키',typeof fmtH==='function'?fmtH(hero.cm):hero.cm+'cm')}${stat(780,'체력',hero.maxhp||stats.hp||0)}${stat(930,'근력',stats.str||0)}${stat(1070,'속도',stats.spd||0)}
+      <text x="590" y="580" fill="#ff7d55" font-size="28" font-weight="800" font-family="sans-serif">눌러서 결투를 받아라</text>
     </svg>`;
     const image=new Image();
     const source=URL.createObjectURL(new Blob([svg],{type:'image/svg+xml;charset=utf-8'}));
@@ -64,7 +60,7 @@
       await new Promise((resolve,reject)=>{ image.onload=resolve; image.onerror=reject; image.src=source; });
       const canvas=document.createElement('canvas'); canvas.width=1200; canvas.height=630;
       canvas.getContext('2d').drawImage(image,0,0);
-      if(bust) canvas.getContext('2d').drawImage(bust,56,90,336,421);
+      if(bust) { const x=canvas.getContext('2d'), t=document.createElement('canvas'); t.width=bust.width; t.height=bust.height; const y=t.getContext('2d'); y.drawImage(bust,0,0); y.globalCompositeOperation='destination-out'; const g=y.createLinearGradient(0,t.height*.78,0,t.height); g.addColorStop(0,'rgba(0,0,0,0)'); g.addColorStop(1,'rgba(0,0,0,1)'); y.fillStyle=g; y.fillRect(0,0,t.width,t.height); x.drawImage(t,24,-22,540,675); }
       const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png',.92));
       return blob?new File([blob],`${String(hero.name||'blood-duel').replace(/[^\w가-힣-]+/g,'-')}-결투장.png`,{type:'image/png'}):null;
     }catch(_){ return null; }
@@ -191,7 +187,7 @@
     return e;
   });
 
-  async function heroDead(db,heroId){ if(!heroId) return false; try{ const sh=await db.collection('heroes2').doc(heroId).get(); return sh.exists&&sh.data().alive===false; }catch(_){ return false; } }
+  async function heroDead(db,heroId){ if(!heroId) return false; try{ const sh=await db.collection(HC).doc(heroId).get(); return sh.exists&&sh.data().alive===false; }catch(_){ return false; } }
   const FATE_MS=180000; // 이긴 자가 목숨을 정할 수 있는 시간. 지나면 벤 것으로 친다
   const fateLeft=d=>{ const t=d.decidedAt&&d.decidedAt.toMillis?d.decidedAt.toMillis():0; return Math.min(FATE_MS,FATE_MS-(Date.now()-t)); };
   // 판결 기다리기 → 정해지면 내 전사의 생사를 기록하고 true(살았다)/false(죽었다)
@@ -386,8 +382,8 @@
     clearTimeout(pushT[h.id]);
     pushT[h.id]=setTimeout(async()=>{
       try{
-        const db=await ready, uid=firebase.auth().currentUser.uid;
-        await db.collection('heroes2').doc(h.id).set({...data,uid,updatedAt:firebase.firestore.FieldValue.serverTimestamp()});
+        const db=await boardReady, uid=firebase.auth().currentUser.uid;
+        await db.collection(HC).doc(h.id).set({...data,uid,updatedAt:firebase.firestore.FieldValue.serverTimestamp()});
       }catch(error){ console.warn('랭킹 저장 실패',error&&error.code||error); }
     },alive?1200:0);
   }
@@ -395,10 +391,10 @@
   async function loadBoard(season){
     const old=season===1;
     try{
-      const db=await ready;
-      const qs=await db.collection(old?'heroes':'heroes2').orderBy('kills','desc').limit(200).get(); // 현생·발할라로 나눠 보여주려고 넉넉히
+      const db=await boardReady;
+      const qs=await (!old&&HC===OLDC&&SEASON.start?db.collection(HC).where(firebase.firestore.FieldPath.documentId(),'>=',SEASON.start.toString(36)).limit(400):db.collection(old?'heroes':HC).orderBy('kills','desc').limit(200)).get(); // 현생·발할라로 나눠 보여주려고 넉넉히
       const list=[];
-      qs.forEach(doc=>{ const d=doc.data(), h=d&&unpackDuel(d.hero); if(!h) return;
+      qs.forEach(doc=>{ if(!old&&HC===OLDC&&bornAt(doc.id)<SEASON.start) return; const d=doc.data(), h=d&&unpackDuel(d.hero); if(!h) return;
         list.push({id:doc.id,name:h.name,flag:h.flag||'',nick:h.nick,g:h.g,st:h.st,cm:h.cm,kg:h.kg,outfit:h.outfit,weapon:h.weapon,tags:h.tags,kills:Math.max(0,d.kills|0),alive:d.alive!==false,uid:d.uid||''}); });
       if(old){ ui.board1=list; ui.board1Err=false; } else { ui.board=list; ui.boardErr=false; }
     }catch(error){ console.warn('랭킹 불러오기 실패',error&&error.code||error); if(old) ui.board1Err=true; else ui.boardErr=true; }
@@ -499,7 +495,7 @@
   // 내가 죽인 상대를 명예의 전당에서 바로 '전사'로 표시 (상대가 게임을 안 열어도)
   async function markDead(heroId,duelId){
     if(!heroId||!duelId) return;
-    try{ const db=await ready; await db.collection('heroes2').doc(heroId).update({alive:false,killedIn:duelId,updatedAt:firebase.firestore.FieldValue.serverTimestamp()}); }
+    try{ const db=await ready; await db.collection(HC).doc(heroId).update({alive:false,killedIn:duelId,updatedAt:firebase.firestore.FieldValue.serverTimestamp()}); }
     catch(error){ console.warn('상대 전사 표시 실패',error&&error.code||error); }
     if(ui.board){ const e=ui.board.find(x=>x.id===heroId); if(e) e.alive=false; }
   }
@@ -516,7 +512,7 @@
   const rawSave=saveState; saveState=function(){ rawSave(); cloudPush(); }; // 저장될 때마다 서버에도
   function load(d,code){ const o=JSON.parse(d.data), me=firebase.auth().currentUser.uid; const keep={gfx:S.gfx,board:[],seeded:true,duels:[],handledDuels:[],pendingDuel:null,pendingTo:'',pendingReplay:null};
     if(o.hero&&o.uid&&o.uid!==me) o.hero.id=Date.now().toString(36)+Math.random().toString(36).slice(2,7); // 다른 기기의 전사는 이 기기 이름으로 새로 올린다
-    if(S.pendingDuel) dropPending(); S=Object.assign({hero:null,yard:[],fights:0,flag:'',owned:[],gold:0,renameT:0,rivals:{},hist:[]},o,keep,{saveCode:code,saveRev:d.rev,saveAt:Date.now()}); delete S.uid; rawSave(); if(S.hero) pushHero(S.hero,true); }
+    if(S.pendingDuel) dropPending(); S=Object.assign({hero:null,yard:[],fights:0,flag:'',owned:[],gold:0,renameT:0,rivals:{},hist:[]},o,keep,{saveCode:code,saveRev:d.rev,saveAt:Date.now()}); delete S.uid; if(typeof newSeason==='function') newSeason(); rawSave(); if(S.hero) pushHero(S.hero,true); }
   async function makeSave(){ await ready; if(!S.saveCode){ S.saveCode=randCode(20); S.saveRev=0; try{ await doSave(); }catch(e){ S.saveCode=null; throw e; } } else await doSave(); }
   async function restore(code){ const db=await ready, s=await db.collection('saves').doc(code).get(); if(!s.exists) return false; load(s.data(),code); await doSave().catch(()=>{}); return true; }
   async function pullSave(){ if(!S.saveCode) return; try{ const db=await ready, s=await db.collection('saves').doc(S.saveCode).get(); if(s.exists&&s.data().dev!==DEV&&s.data().rev>(S.saveRev||0)&&view!=='battle'&&!ui.rolling){ load(s.data(),S.saveCode); ui.notice='다른 기기에서 이어서 한 기록을 불러왔다.'; view=S.hero?'card':'home'; render(); } }catch(_){} }
@@ -547,6 +543,7 @@
   window.DuelOnline={fate,makeSave,restore,pay,dropPending,prepareKakao,send,open,accept,decline,cancel,checkDuels,isLocked,pushHero,loadBoard,redeem,giveCoupon,mercy,sendTo,declineId,setNoInvite,unblockAll};
   if(S.hero) pushHero(S.hero,true);
   pullSave();
+  if(S.dropId){ S.pendingDuel=S.dropId; delete S.dropId; dropPending(); } // 지난 시즌에 보내 둔 결투장은 거둔다
   ready.then(()=>{ const ad=((window.BLOOD_DUEL_SUPPORT||{}).admins)||[]; const u=firebase.auth().currentUser; if(u&&ad.includes(u.uid)){ ui.isAdmin=true; if(view==='card'&&ui.tab==='set') render(); } }).catch(()=>{});
   const match=/#(?:[^#]*&)?duel-id=([A-Za-z0-9]{20})/.exec(location.hash);
   if(match) open(match[1]);

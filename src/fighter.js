@@ -82,9 +82,11 @@ function shell(P,N,o){
 }
 function vnormals(P){ const N=new Float32Array(P.length), s=H.src, ix=H.idx; for(let i=0;i<ix.length;i+=3){ const a=s[ix[i]]*3,b=s[ix[i+1]]*3,c=s[ix[i+2]]*3; const ux=P[b]-P[a],uy=P[b+1]-P[a+1],uz=P[b+2]-P[a+2],vx=P[c]-P[a],vy=P[c+1]-P[a+1],vz=P[c+2]-P[a+2],x=uy*vz-uz*vy,y=uz*vx-ux*vz,z=ux*vy-uy*vx; for(const q of [a,b,c]){ N[q]+=x; N[q+1]+=y; N[q+2]+=z; } } for(let i=0;i<N.length;i+=3){ const l=Math.hypot(N[i],N[i+1],N[i+2])||1; N[i]/=l; N[i+1]/=l; N[i+2]/=l; } return N; }
 
+/** 같은 전사는 누구 화면에서나 똑같이: 이름표·번호가 아니라 타고난 값으로만 갈래(머리 모양 종류 등)를 정한다 */
+export const geneKey=g=>Object.keys(g.p).sort().map(k=>Math.round(g.p[k])).join('.')+'|'+[g.sex,g.eth,g.skin,g.hairStyle|0,g.beard|0,g.age|0].join('.');
 export async function buildFighter(h,opt={}){
   await loadHuman();
-  const g=h.g, F=g.sex==='f', q=opt.q||'high', sh=shapeOf(h), seed=hash((h.id||'')+(h.name||'')), vo=opt.vis||{};
+  const g=h.g, F=g.sex==='f', q=opt.q||'high', sh=shapeOf(h), seed=hash(geneKey(g)), vo=opt.vis||{};
   const {P,heads}=proportion(morph(sh.S,opt.expr||sh.ex),propOf(g));
   let ymin=1e9,ymax=-1e9; for(const v of H.src){ const y=P[v*3+1]; if(y<ymin) ymin=y; if(y>ymax) ymax=y; }
   const root=new THREE.Group(), body=new THREE.Group(); root.add(body);
@@ -92,12 +94,12 @@ export async function buildFighter(h,opt={}){
   const B=H.bones.map((b,i)=>{ const o=new THREE.Bone(); o.name=b.name; const p=b.parent<0?[0,0,0]:heads[b.parent]; o.position.set(heads[i][0]-p[0],heads[i][1]-p[1],heads[i][2]-p[2]); o.userData.rest=o.position.clone(); return o; });
   H.bones.forEach((b,i)=>{ if(b.parent>=0) B[b.parent].add(B[i]); }); body.add(B[0]); B[0].updateMatrixWorld(true);
   const inv=heads.map(p=>new THREE.Matrix4().makeTranslation(-p[0],-p[1],-p[2])), skel=new THREE.Skeleton(B,inv);
-  const waits=[], bone=n=>B[H.bi[n]], meshes=[];
-  const addSkin=(G,m,o={})=>{ const s=new THREE.SkinnedMesh(G,m); s.bind(skel,new THREE.Matrix4()); s.frustumCulled=false; s.castShadow=o.cast!==false; s.receiveShadow=true; if(o.order) s.renderOrder=o.order; body.add(s); meshes.push(s); if(m.userData.p) waits.push(m.userData.p); return s; };
+  let tag=''; const waits=[], bone=n=>B[H.bi[n]], meshes=[];
+  const addSkin=(G,m,o={})=>{ const s=new THREE.SkinnedMesh(G,m); s.bind(skel,new THREE.Matrix4()); s.frustumCulled=false; s.castShadow=o.cast!==false; s.receiveShadow=true; if(o.order) s.renderOrder=o.order; body.add(s); meshes.push(s); s.userData.tag=tag; if(m.userData.p) waits.push(m.userData.p); return s; };
   const N=vnormals(P), hides=[];
   /* 옷 */
   const o=h.outfit||{}, topS=vo.top, botS=vo.bottom, items=[];
-  const putItem=async(id,mk,o2={})=>{ const it=await loadItem(id); if(o2.hide!==false) hides.push(it.hides); const sk=itemSkin(it), fp=fitItem(it,P); if(o2.push){ /* 살짝 바깥으로 */ } const G=geom(fp,sk.J,sk.W,it.source,it.uv,it.idx); if(o2.rest){ const R=fitItem(it,H.rest), a=new Float32Array(it.source.length*3); for(let i=0;i<it.source.length;i++) for(let q=0;q<3;q++) a[i*3+q]=R[it.source[i]*3+q]; G.setAttribute('aRest',new THREE.BufferAttribute(a,3)); } if(o2.uvs) G.setAttribute('uv',new THREE.BufferAttribute(cylUV(it,o2.uvs),2)); return addSkin(G,mk(it),o2); };
+  const putItem=async(id,mk,o2={})=>{ const it=await loadItem(id); if(o2.hide!==false) hides.push(it.hides); if(id==='rehmanpolanski_viking_tunic'){ const l=[]; for(const v of new Set(H.src)){ const x=Math.abs(H.rest[v*3]), y=H.rest[v*3+1]; if(x>.95&&x<2.9&&y>3.6&&y<5.7) l.push(v); } hides.push(l); /* 어깨 솔기 틈으로 살이 비치지 않게 */ } const sk=itemSkin(it), fp=fitItem(it,P); if(o2.push){ /* 살짝 바깥으로 */ } const G=geom(fp,sk.J,sk.W,it.source,it.uv,it.idx); if(o2.rest){ const R=fitItem(it,H.rest), a=new Float32Array(it.source.length*3); for(let i=0;i<it.source.length;i++) for(let q=0;q<3;q++) a[i*3+q]=R[it.source[i]*3+q]; G.setAttribute('aRest',new THREE.BufferAttribute(a,3)); } if(o2.uvs) G.setAttribute('uv',new THREE.BufferAttribute(cylUV(it,o2.uvs),2)); const sk2=addSkin(G,mk(it),o2); sk2.userData.it=it; return sk2; };
   // 옷 메시에 갑옷 무늬를 입힐 때 쓰는 둘레 UV (기준 몸에 맞춘 좌표로 계산)
   const cylUV=(it,ts)=>{ const R=fitItem(it,H.rest), n=it.source.length, u=new Float32Array(n*2); for(let i=0;i<n;i++){ const s=it.source[i]*3,x=R[s],y=R[s+1],z=R[s+2],ax=Math.abs(x); let a,b; if(ax>1.8&&y>1.8){ const t=((ax-1.68)*1.45+(5.25-y)*1.76)/2.28,px=ax-1.68-t*.636,py=5.25-y-t*.772; a=Math.abs(Math.atan2(z-.13,px*.77-py*.64))*.8; b=t; } else { a=Math.abs(Math.atan2(x,z-.3))*1.6; b=y; } u[i*2]=a*ts; u[i*2+1]=b*ts; } return u; };
   const texMat=(it,col,k={})=>{ const t=tex(it.info.texture), m=new THREE.MeshStandardMaterial({map:t.t,roughness:k.rough??.9,metalness:0,side:THREE.DoubleSide}); if(q!=='low'){ m.bumpMap=t.t; m.bumpScale=2.5; } if(col){ const a=H.tex[it.info.texture], L=Math.max(.02,.3*a[0]+.59*a[1]+.11*a[2]), c=new THREE.Color(col); m.onBeforeCompile=s=>{ s.uniforms.uC2={value:c}; s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nuniform vec3 uC2;').replace('#include <map_fragment>',`#include <map_fragment>\n{ float l=dot(sampledDiffuseColor.rgb,vec3(.3,.59,.11))/${L.toFixed(4)}; diffuseColor.rgb=mix(diffuseColor.rgb,uC2*clamp(l,.15,2.6)*1.35,.86); }`); }; m.customProgramCacheKey=()=>'cloth'+L.toFixed(4); } m.userData.p=t.p; return m; };
@@ -145,7 +147,7 @@ export async function buildFighter(h,opt={}){
   let by=0,bn=0; for(const v of H.src){ if(Math.abs(H.rest[v*3+1]-7.66)<.06){ by+=P[v*3+1]; bn++; } } by/=bn||1;
   const k={c:[0,by-hd[1],(hz0+hz1)/2-hd[2]],rx:hx,ry:hy-by,rz:(hz1-hz0)/2}, head=bone('head');
   /* 머리카락 */
-  const hcS=g.hairColor||'#2E1F14', extra=new THREE.Group(); head.add(extra);
+  tag='hair'; const hcS=g.hairColor||'#2E1F14', extra=new THREE.Group(); head.add(extra);
   const list=(F?HAIR.f:HAIR.m)[hs]; const hm=()=>new THREE.MeshStandardMaterial({map:tile('fur'),bumpMap:tile('fur',true),bumpScale:2,color:hc.clone().multiplyScalar(1.5),roughness:.5});
   if(!bald&&hs!==21&&hs!==7&&hs!==16&&list&&!(covered&&['afro01','cortu_strawberry_cloud_hair'].includes(list[0]))&&!(covered&&/^short|cortu_short|cultural/.test(list[Math.floor(seed*list.length)]))){ const id=list[Math.floor(seed*list.length)]; await putItem(id,it=>covered?cut(hairMat(it.info.texture,hcS),'r.y>7.5'):hairMat(it.info.texture,hcS),{hide:false,rest:covered}); }
   const up=!covered, slick=()=>{ const m=hm(); m.map=tile('strand'); m.bumpMap=tile('strand',true); m.bumpScale=3; m.onBeforeCompile=s=>{ s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nattribute vec3 aRest;varying vec3 vR;').replace('#include <begin_vertex>','#include <begin_vertex>\nvR=aRest;'); s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vR;'+NOISE).replace('#include <map_fragment>','#include <map_fragment>\nif(scalpD(vR)+(vn(vR*22.)-.5)*.14<.02) discard;'); }; m.customProgramCacheKey=()=>'slick'; return m; };
@@ -160,7 +162,7 @@ export async function buildFighter(h,opt={}){
   /* 수염 */
   const bd=g.beard|0, bm=id=>putItem(id,it=>hairMat(it.info.texture,hcS,{cut:.35}),{hide:false}); if(bd===3) await bm('beard_short'); if(bd===4||bd===7) await bm('rehmanpolanski_beard_viking'); if(bd===6) await bm('beard_goatee'); if(bd===5||bd===6||bd===4) await bm('rehmanpolanski_moustache_viking');
   if(helm) extra.add(helmet(vo.helm.style,vo.helm.col,k)); else if(kh){ const o2=hat(kh,k); if(o2) extra.add(o2); }
-  /* 무기 */
+  tag=''; /* 무기 */
   let wpn=null; const wk=h.weapon&&h.weapon.kind; const ws=(g.armOk||[1,1])[0]?'r':'l';
   const HD=heads[H.bi['hand_'+ws]], a=heads[H.bi['index_01_'+ws]], b2=heads[H.bi['pinky_01_'+ws]], upv=V3(a[0]-b2[0],a[1]-b2[1],a[2]-b2[2]).normalize(), fd=V3((a[0]+b2[0])/2-HD[0],(a[1]+b2[1])/2-HD[1],(a[2]+b2[2])/2-HD[2]), pn=V3().crossVectors(upv,fd).normalize();
   if(wk&&wk!=='tank'){ wpn=weapon(wk); fd.addScaledVector(upv,-fd.dot(upv)); const x=fd.clone().normalize(), z=V3().crossVectors(x,upv).normalize(); wpn.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x,upv,z)); wpn.position.copy(fd).multiplyScalar(.95).addScaledVector(pn,ws==='r'?.24:-.24); bone('hand_'+ws).add(wpn); }
@@ -169,11 +171,26 @@ export async function buildFighter(h,opt={}){
   fist('l',opt.fist??1); fist('r',opt.fist??1);
   /* 없는 팔다리: 끝을 접고 붕대·나무다리를 단다 */
   const ok=g.armOk||[true,true], lk=g.legOk||[true,true], stump={arm:[!ok[0],!ok[1]],leg:[!lk[0],!lk[1]]}; const rag=()=>tmat('cloth','#b7a487',{rough:1,bump:2});
-  ['r','l'].forEach((s,i)=>{ if(stump.arm[i]){ const b=bone('lowerarm_'+s); b.scale.setScalar(.001); const w=mesh(new THREE.SphereGeometry(.46,14,12),rag(),b.position.toArray(),null,[1,1.1,1]); bone('upperarm_'+s).add(w); } if(stump.leg[i]){ const b=bone('calf_'+s), L=heads[H.bi['calf_'+s]][1]-ymin; b.scale.setScalar(.001); const th=bone('thigh_'+s); th.add(mesh(new THREE.CylinderGeometry(.62,.5,1.1,16),hide('#3a2517'),[b.position.x,b.position.y+.15,b.position.z])); const p=wood('#7b5634'); th.add(mesh(new THREE.CylinderGeometry(.3,.16,L,12),p,[b.position.x,b.position.y-L/2,b.position.z])); th.add(mesh(new THREE.CylinderGeometry(.24,.26,.25,12),iron('#5a5f65'),[b.position.x,b.position.y-L+.12,b.position.z])); } });
+  const stumps=[]; ['r','l'].forEach((s,i)=>{ if(stump.arm[i]){ const b=bone('lowerarm_'+s); b.scale.setScalar(.001); const w=mesh(new THREE.SphereGeometry(.46,14,12),rag(),b.position.toArray(),null,[1,1.1,1]); bone('upperarm_'+s).add(w); stumps.push({arm:1,b,add:[w]}); } if(stump.leg[i]){ const b=bone('calf_'+s), L=heads[H.bi['calf_'+s]][1]-ymin; b.scale.setScalar(.001); const th=bone('thigh_'+s), n0=th.children.length; th.add(mesh(new THREE.CylinderGeometry(.62,.5,1.1,16),hide('#3a2517'),[b.position.x,b.position.y+.15,b.position.z])); const p=wood('#7b5634'); th.add(mesh(new THREE.CylinderGeometry(.3,.16,L,12),p,[b.position.x,b.position.y-L/2,b.position.z])); th.add(mesh(new THREE.CylinderGeometry(.24,.26,.25,12),iron('#5a5f65'),[b.position.x,b.position.y-L+.12,b.position.z])); stumps.push({arm:0,b,add:th.children.slice(n0)}); } });
   body.scale.setScalar(1/(ymax-ymin)); body.position.y=0;
   const leg=Math.abs(heads[H.bi.thigh_l][1]-heads[H.bi.foot_l][1]);
   await Promise.all(waits.map(p=>p.catch(()=>null)));
-  const out={root,body,bones:B,bone,heads,skel,skin,u,wpn,head,k,leg,ymin,ymax,H:ymax-ymin,F,stump,meshes,h,radius:{pelvis:.95,spine_03:.95,head:.95,foot_l:Math.max(.4,heads[H.bi.foot_l][1]-ymin),ball_l:Math.max(.2,heads[H.bi.ball_l][1]-ymin)},
+  const out={extra,stumps,tintOf:n=>{ const c=new THREE.Color(SKINT[(n||3)-1]); return new THREE.Color(Math.pow(c.r/av[0],.72),Math.pow(c.g/av[1],.72),Math.pow(c.b/av[2],.72)); },eyeTex:c=>tex(eyeT(c)),root,body,bones:B,bone,heads,skel,skin,u,wpn,head,k,leg,ymin,ymax,H:ymax-ymin,F,stump,meshes,h,radius:{pelvis:.95,spine_03:.95,head:.95,foot_l:Math.max(.4,heads[H.bi.foot_l][1]-ymin),ball_l:Math.max(.2,heads[H.bi.ball_l][1]-ymin)},
     dispose(){ meshes.forEach(m=>{ m.geometry.dispose(); m.material.dispose(); }); skel.dispose&&skel.dispose(); body.traverse(o=>{ if(o.isMesh&&!o.isSkinnedMesh){ o.geometry.dispose(); o.material.dispose&&o.material.dispose(); } }); }};
   return out;
+}
+
+/** 다른 유전자로 몸을 빚었을 때의 꼭짓점·뼈 위치 (탄생 화면이 이 값들 사이를 부드럽게 오간다) */
+export function shapeKey(f,g){
+  const sh=shapeOf({g}), {P,heads}=proportion(morph(sh.S,sh.ex),propOf(g)); let ymin=1e9,ymax=-1e9; for(const v of H.src){ const y=P[v*3+1]; if(y<ymin) ymin=y; if(y>ymax) ymax=y; }
+  const one=(Q,src,idx)=>{ const n=src.length, nv=Q.length/3, NN=new Float32Array(nv*3), p=new Float32Array(n*3), no=new Float32Array(n*3); for(let i=0;i<idx.length;i+=3){ const a=src[idx[i]]*3,b=src[idx[i+1]]*3,c=src[idx[i+2]]*3, ux=Q[b]-Q[a],uy=Q[b+1]-Q[a+1],uz=Q[b+2]-Q[a+2],vx=Q[c]-Q[a],vy=Q[c+1]-Q[a+1],vz=Q[c+2]-Q[a+2], x=uy*vz-uz*vy,y=uz*vx-ux*vz,z=ux*vy-uy*vx; NN[a]+=x;NN[a+1]+=y;NN[a+2]+=z;NN[b]+=x;NN[b+1]+=y;NN[b+2]+=z;NN[c]+=x;NN[c+1]+=y;NN[c+2]+=z; }
+    for(let i=0;i<n;i++){ const s=src[i]*3, l=Math.hypot(NN[s],NN[s+1],NN[s+2])||1; for(let k=0;k<3;k++){ p[i*3+k]=Q[s+k]; no[i*3+k]=NN[s+k]/l; } } return {p,n:no}; };
+  const parts=[]; f.meshes.forEach(m=>{ if(m===f.skin) parts.push([m,one(P,H.src,m.geometry.index.array)]); else if(m.userData.it&&m.userData.tag!=='hair'){ const it=m.userData.it; parts.push([m,one(fitItem(it,P),it.source,it.idx)]); } });
+  return {heads,parts,H:ymax-ymin,leg:Math.abs(heads[H.bi.thigh_l][1]-heads[H.bi.foot_l][1]),rf:Math.max(.4,heads[H.bi.foot_l][1]-ymin),rb:Math.max(.2,heads[H.bi.ball_l][1]-ymin)};
+}
+/** a에서 b로 t(0~1)만큼 빚은 모습을 전사에게 입힌다 */
+export function applyShape(f,a,b,t){
+  const u=1-t; a.parts.forEach(([m,x],i)=>{ const y=b.parts[i][1], P=m.geometry.attributes.position, N=m.geometry.attributes.normal, p=P.array, n=N.array; if(t>=1){ p.set(y.p); n.set(y.n); } else for(let k=0;k<p.length;k++){ p[k]=x.p[k]*u+y.p[k]*t; n[k]=x.n[k]*u+y.n[k]*t; } P.needsUpdate=N.needsUpdate=true; });
+  const L=(p,q)=>p*u+q*t, hd=a.heads.map((h,i)=>[0,1,2].map(k=>L(h[k],b.heads[i][k]))); H.bones.forEach((bn,i)=>{ const o=bn.parent<0?[0,0,0]:hd[bn.parent], B=f.bones[i]; B.position.set(hd[i][0]-o[0],hd[i][1]-o[1],hd[i][2]-o[2]); B.userData.rest.copy(B.position); f.skel.boneInverses[i].makeTranslation(-hd[i][0],-hd[i][1],-hd[i][2]); });
+  f.leg=L(a.leg,b.leg); f.H=L(a.H,b.H); f.body.scale.setScalar(1/f.H); f.radius.foot_l=L(a.rf,b.rf); f.radius.ball_l=L(a.rb,b.rb);
 }

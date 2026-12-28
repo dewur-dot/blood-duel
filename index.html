@@ -10,7 +10,10 @@
 <meta property="og:title" content="피의 결투장이 날아왔다">
 <meta property="og:description" content="도전자의 전사를 확인하고 결투하거나 도주하세요.">
 <meta property="og:url" content="https://dewur-dot.github.io/blood-duel/">
-<meta name="twitter:card" content="summary">
+<meta property="og:image" content="https://dewur-dot.github.io/blood-duel/img/og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#0E0D0C">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nanum+Myeongjo:wght@400;700;800&family=Noto+Sans+KR:wght@400;500;700&display=swap">
@@ -594,7 +597,7 @@ body{background-image:radial-gradient(ellipse 70% 36% at 50% -6%,rgba(105,69,43,
 @media(prefers-reduced-motion:reduce){.btn{transition:none}}
 @supports not (height:100dvh){ body.bview .stage{height:clamp(210px,calc(100vh - 420px),430px)} body.bview .log{height:clamp(84px,14vh,150px)} }
 </style>
-<link rel="stylesheet" href="./ui.css?v=12281600">
+<link rel="stylesheet" href="./ui.css?v=12281830">
 </head>
 <body>
 
@@ -605,9 +608,9 @@ body{background-image:radial-gradient(ellipse 70% 36% at 50% -6%,rgba(105,69,43,
 <script src="https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore-compat.js"></script>
 <script src="./firebase-config.js"></script>
 <script src="./support-config.js?v=10231530"></script>
-<script src="./game-config.js?v=12281600"></script>
+<script src="./game-config.js?v=12281830"></script>
 <script src="./scenes.js?v=10231610"></script>
-<script src="./engine.js?v=12281600"></script>
+<script src="./engine.js?v=12281830"></script>
 <script>
 //ENGINE-START
 const RI=(a,b)=>Math.floor(Math.random()*(b-a+1))+a;
@@ -4488,7 +4491,7 @@ function animTick(now){
 }
 requestAnimationFrame(animTick);
 </script>
-<script src="./ui.js?v=12281600"></script>
-<script src="./online.js?v=12281600"></script>
+<script src="./ui.js?v=12281830"></script>
+<script src="./online.js?v=12281830"></script>
 </body>
 </html>

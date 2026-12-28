@@ -18,6 +18,10 @@
 - 복구 코드: `saves/{20자리 코드}` 문서. `online.js`의 `cloudPush/restore`.
 - 맞수: `S.rivals[uid]`. 결투가 끝나면 `online.js`의 `noteRival`이 기록하고, 홈에서 한 번 눌러 `DuelOnline.sendTo`.
 - 진 사람은 싸움을 보고 무릎 꿇은 채 상대의 판결을 기다린다(최대 3분): `online.js`의 `fate`.
+- **시즌**: `game-config.js`의 `season.no`를 올리면 다음 접속 때 모든 전사가 초기화된다(`ui.js`의 `newSeason`, 지난 전사는 `S.past`에 보관). 규칙에 `heroes<번호>`를 같이 만들고 지난 시즌 칸은 읽기 전용으로 바꾼다. 규칙을 아직 게시하지 않았으면 `online.js`가 `heroes2`에서 시즌 시작 뒤 태어난 전사만 골라 보여준다.
+- **탄생 연출**: `ui.js`의 `birthPlan`(순서·문구) + `src/birth.js`(3D). 첫 화면에서 다음 전사를 미리 만들어 두고(`prepNext`) 버튼을 누르면 보여주기만 한다.
+- **서 있는 자세**는 촬영 기록이 아니라 평균 자세 + 숨쉬기(`src/anim.js`의 `calm`, `update`). 촬영 기록을 그대로 틀면 몸이 떨린다.
+- 외형의 무작위 갈래는 `geneKey(g)`로만 정한다. 이름이나 id를 쓰면 보낸 사람과 받은 사람 화면에서 모습이 달라진다.
 - 캐시: 파일을 바꾸면 `index.html`의 `?v=` 숫자를 올린다. `engine.js?v=`는 `human/` 자료의 버전도 겸한다.
 
 ---
