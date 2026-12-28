@@ -117,3 +117,5 @@ body:has(.inbox) .home6{height:calc(100dvh - var(--nav) - 208px - env(safe-area-
 .inbox .btn{white-space:nowrap;font-size:15px;padding-left:10px!important;padding-right:10px!important}
 .fh .hpbar{width:auto!important}
 .v5 .rrow:has(.noflag){grid-template-columns:24px 58px 1fr auto}.v5 .rrow:has(.noflag) .rf{display:none}
+.nmseal{display:grid;place-items:center;background:url(img/ui/seal.webp) center/contain no-repeat;font-family:var(--serif);font-weight:800;font-size:17px;color:#ffd98a;text-shadow:0 1px 3px #000}
+.prod .nmseal{width:64px;height:64px}

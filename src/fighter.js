@@ -146,7 +146,7 @@ export async function buildFighter(h,opt={}){
     if(!vo.noU&&(!botS||botS.kind==='loin'||botS.kind==='grass')) addSkin(shell(P,N,{pick:(x,y,z)=>y<1.8&&y>-3.1&&Math.abs(x)<2.7,t:(x,y)=>.075+.05*Math.max(0,Math.min(1,(-y-.6)/1.4)),tile:1.1,soft:18}),hem(cl(),F&&!botS&&(!topS||topS.kind==='vest')?'max(r.y-1.4,-1.35-r.y)':'max(r.y-1.4,-2.0-r.y)'));
     if(!vo.noU&&F&&(!topS||topS.kind==='vest')){
       // 어깨까지 덮는 민소매 겉옷 + 골반을 감싸는 치마폭 + 새끼줄 허리띠. 목둘레와 진동은 박음질 단으로 마감
-      addSkin(shell(P,N,{pick:(x,y,z)=>y>.7&&y<6.1&&Math.abs(x)<2.45,t:.115,tile:1.1,soft:26,fit:1}),hem(cl(),'max(max(1.15-r.y,ax-(1.62-smoothstep(3.4,4.6,r.y)*.12+smoothstep(4.7,5.4,r.y)*.12)),(r.y-(r.z>.2?4.72:5.0)-pow(ax/.86,4.)*.62)*.9)'));
+      addSkin(shell(P,N,{pick:(x,y,z)=>y>.7&&y<6.1&&Math.abs(x)<2.45,t:topS?.05:.115,tile:1.1,soft:topS?0:12,fit:1}),hem(cl(),'max(max(1.15-r.y,ax-(1.62-smoothstep(3.4,4.6,r.y)*.12+smoothstep(4.7,5.4,r.y)*.12)),(r.y-(r.z>.2?4.72:5.0)-pow(ax/.86,4.)*.62)*.9)'));
       if(!botS){ const G=skirt(P,heads); addSkin(G,tmat('cloth',uw,{rough:.95,bump:2.2,side:THREE.DoubleSide})); if(!topS) addSkin(shell(P,N,{pick:(x,y,z)=>y>.7&&y<2.2&&Math.abs(x)<2.2,t:.2,tile:.7,soft:20}),hem(hide('#4a3222'),'max(1.32-r.y,r.y-1.56)')); } }
   }
   if(vo.boots||(botS&&botS.kind==='pants'&&botS.tier>=5)||(topS&&topS.tier>=6)) await putItem('rehmanpolanski_viking_boots',it=>texMat(it,null));

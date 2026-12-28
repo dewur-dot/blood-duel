@@ -134,15 +134,17 @@ export function geom(P,J,W,source,uv,idx,rest){
 function near(){ if(H.adj) return H.adj; const L=Array.from({length:H.N},()=>new Set()), s=H.src, ix=H.idx; for(let i=0;i<ix.length;i+=3){ const a=s[ix[i]],b=s[ix[i+1]],c=s[ix[i+2]]; L[a].add(b).add(c); L[b].add(a).add(c); L[c].add(a).add(b); } return H.adj=L.map(x=>[...x]); }
 /** pick(x,y,z)로 고른 곳을 n번 매끈하게. 돌출된 살결이 옷에 배어 나오지 않게 할 때 쓴다. P를 직접 고치지 않고 새로 만든다 */
 export function soften(P,pick,n){ const A=near(), O=new Float32Array(P), l=[]; for(const v of new Set(H.src)) if(pick(H.rest[v*3],H.rest[v*3+1],H.rest[v*3+2])) l.push(v); const T=new Float32Array(l.length*3); for(let q=0;q<n;q++){ l.forEach((v,i)=>{ const a=A[v]; for(let k=0;k<3;k++){ let m=0; for(const w of a) m+=O[w*3+k]; T[i*3+k]=O[v*3+k]*.35+m/a.length*.65; } }); l.forEach((v,i)=>{ O[v*3]=T[i*3]; O[v*3+1]=T[i*3+1]; O[v*3+2]=T[i*3+2]; }); } return O; }
-const chest=(x,y,z)=>z>.35&&Math.abs(x)>.3&&Math.abs(x)<1.5&&y>2.9&&y<4.35;
-/** 옷 위로 살결이 배어 나오지 않도록, 가슴 가운데를 둘레 모양으로 맞춘 매끈한 곡면(2차식)으로 바꾸고 전체를 다듬는다 */
-const TIP=[.805,3.795];
-export function refit(P){ const O=new Float32Array(P), V=[...new Set(H.src)];
-  for(const sg of [1,-1]){ const A=[], L=[]; for(const v of V){ const x=H.rest[v*3]*sg-TIP[0], y=H.rest[v*3+1]-TIP[1], z=H.rest[v*3+2], r=Math.hypot(x,y); if(z<.35||r>.85) continue; const b=[1,x,y,x*x,x*y,y*y]; if(r>.36) A.push([b,v]); if(r<.6) L.push([b,v,r]); }
-    const M=Array.from({length:6},()=>new Float64Array(9)); for(const [b,v] of A) for(let i=0;i<6;i++){ for(let k=0;k<6;k++) M[i][k]+=b[i]*b[k]; for(let k=0;k<3;k++) M[i][6+k]+=b[i]*P[v*3+k]; }
-    for(let i=0;i<6;i++){ let q=i; for(let r=i+1;r<6;r++) if(Math.abs(M[r][i])>Math.abs(M[q][i])) q=r; [M[i],M[q]]=[M[q],M[i]]; for(let r=0;r<6;r++) if(r!==i){ const f=M[r][i]/M[i][i]; for(let c=i;c<9;c++) M[r][c]-=f*M[i][c]; } }
-    for(const [b,v,r] of L){ const w=1-Math.max(0,Math.min(1,(r-.36)/.24)); for(let k=0;k<3;k++){ let t=0; for(let i=0;i<6;i++) t+=M[i][6+k]/M[i][i]*b[i]; O[v*3+k]=P[v*3+k]*(1-w)+t*w; } } }
-  return O; }
-/** 다듬으면 촘촘한 꼭짓점이 퍼져 천 무늬가 울기 때문에, 다듬은 뒤 곡면에 한 번 더 맞춘다 */
-export const decent=(P,F)=>F?refit(soften(refit(P),chest,40)):P;
+/* 여자 가슴은 옷 입은 몸답게 둥글고 매끈하게. 기준 몸의 (x,y) 평면에서 넓은 붓(가우스 가중 1차 회귀)으로 앞면을 다시 칠한다.
+   점 간격에 휘둘리지 않게 점마다 맡은 넓이로 무게를 준다. 살결·골·주름은 사라지고 큰 곡선만 남는다 */
+let CH=null;
+function chestMap(){ if(CH) return CH; const R=H.rest, s=H.src, ix=H.idx, ar=new Float32Array(H.N);
+  for(let i=0;i<ix.length;i+=3){ const a=s[ix[i]]*3,b=s[ix[i+1]]*3,c=s[ix[i+2]]*3, t=Math.abs((R[b]-R[a])*(R[c+1]-R[a+1])-(R[c]-R[a])*(R[b+1]-R[a+1])); ar[a/3]+=t; ar[b/3]+=t; ar[c/3]+=t; }
+  const V=[...new Set(s)].filter(v=>R[v*3+2]>.12&&Math.abs(R[v*3])<2&&R[v*3+1]>1.7&&R[v*3+1]<5.3), st=(a,b,x)=>{ const t=Math.max(0,Math.min(1,(x-a)/(b-a))); return t*t*(3-2*t); }, S=.4, L=[];
+  for(const v of V){ const x=R[v*3], y=R[v*3+1], z=R[v*3+2], k=st(1.72,1.3,Math.abs(x))*st(2.1,2.75,y)*st(5.2,4.2,y)*st(.2,.55,z); if(k<.004) continue;
+    let w0=0,wx=0,wy=0,xx=0,xy=0,yy=0; const n=[]; for(const u of V){ const dx=R[u*3]-x, dy=R[u*3+1]-y, d=dx*dx+dy*dy; if(d>S*S*7) continue; const w=ar[u]*Math.exp(-d/(2*S*S)); if(w<1e-7) continue; n.push([u,w,dx,dy]); w0+=w; wx+=w*dx; wy+=w*dy; xx+=w*dx*dx; xy+=w*dx*dy; yy+=w*dy*dy; }
+    // 1차 회귀의 상수항 = Σ c·P 가 되는 계수 c
+    const A=xx*yy-xy*xy, B=xy*wy-wx*yy, C=wx*xy-xx*wy, D=w0*A+wx*B+wy*C; L.push([v,k,Int32Array.from(n,q=>q[0]),Float32Array.from(n,q=>q[1]*(A+B*q[2]+C*q[3])/D)]); }
+  return CH=L; }
+export function refit(P,times=1){ let O=P; for(let q=0;q<times;q++){ const Q=new Float32Array(O); for(const [v,k,n,c] of chestMap()){ let x=0,y=0,z=0; for(let i=0;i<n.length;i++){ const u=n[i]*3, w=c[i]; x+=O[u]*w; y+=O[u+1]*w; z+=O[u+2]*w; } Q[v*3]+=(x-O[v*3])*k; Q[v*3+1]+=(y-O[v*3+1])*k; Q[v*3+2]+=(z-O[v*3+2])*k; } O=Q; } return O; }
+export const decent=(P,F)=>F?refit(P,2):P;
 export { morph, proportion, fitItem, itemSkin, lin, jref, nz };

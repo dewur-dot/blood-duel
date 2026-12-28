@@ -597,8 +597,8 @@ body{background-image:radial-gradient(ellipse 70% 36% at 50% -6%,rgba(105,69,43,
 @media(prefers-reduced-motion:reduce){.btn{transition:none}}
 @supports not (height:100dvh){ body.bview .stage{height:clamp(210px,calc(100vh - 420px),430px)} body.bview .log{height:clamp(84px,14vh,150px)} }
 </style>
-<link rel="stylesheet" href="./ui.css?v=12281500">
-<link rel="stylesheet" href="./skin.css?v=12281500">
+<link rel="stylesheet" href="./ui.css?v=12281600">
+<link rel="stylesheet" href="./skin.css?v=12281600">
 <link rel="preload" as="image" href="img/ui/hall.webp">
 </head>
 <body>
@@ -609,10 +609,10 @@ body{background-image:radial-gradient(ellipse 70% 36% at 50% -6%,rgba(105,69,43,
 <script src="https://www.gstatic.com/firebasejs/12.19.0/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore-compat.js"></script>
 <script src="./firebase-config.js"></script>
-<script src="./support-config.js?v=10231530"></script>
-<script src="./game-config.js?v=12281500"></script>
+<script src="./support-config.js?v=12281530"></script>
+<script src="./game-config.js?v=12281600"></script>
 <script src="./scenes.js?v=10231610"></script>
-<script src="./engine.js?v=12281500"></script>
+<script src="./engine.js?v=12281600"></script>
 <script>
 //ENGINE-START
 const RI=(a,b)=>Math.floor(Math.random()*(b-a+1))+a;
@@ -4006,7 +4006,7 @@ app.addEventListener('click',e=>{
   else if(a==='rename'){
     const inp=$('#nameInput'); const v=(inp?inp.value:'').replace(/[\u0000-\u001f<>]/g,'').trim().slice(0,12);
     if(!v){ ui.msg='바꿀 이름을 입력해 주세요.'; render(); return; }
-    if(!(S.renameT>0)){ ui.msg='이름변경 쿠폰이 없다. 1만원 이상 공물을 바치면 받는다.'; render(); return; }
+    if(!(S.renameT>0)){ ui.msg='이름변경 쿠폰이 없다. 아래에서 살 수 있다.'; render(); return; }
     S.renameT--; S.hero.name=v; sync(S.hero,true); saveState(); ui.msg='이름을 바꿨다. 남은 이름변경 쿠폰 '+S.renameT+'장'; render();
   }
   else if(a==='invite'){ ui.code='#'+Array.from({length:4},()=>'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[RI(0,31)]).join(''); view='invite'; render(); }
@@ -4493,7 +4493,7 @@ function animTick(now){
 }
 requestAnimationFrame(animTick);
 </script>
-<script src="./ui.js?v=12281500"></script>
-<script src="./online.js?v=12281500"></script>
+<script src="./ui.js?v=12281600"></script>
+<script src="./online.js?v=12281600"></script>
 </body>
 </html>

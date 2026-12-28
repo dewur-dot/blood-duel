@@ -27,5 +27,12 @@
     "price": 30000,
     "rename": 2,
     "tag": "50% 덤"
+  },
+  {
+    "id": "rename1",
+    "name": "이름변경 쿠폰",
+    "gold": 0,
+    "price": 5000,
+    "rename": 1
   }
 ]
