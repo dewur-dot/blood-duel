@@ -23,7 +23,7 @@ Object.assign(POSES,{
   reel:{pelvis:[-10,-10],thigh_l:[-26,0,8],calf_l:[22],thigh_r:[26,0,-8],calf_r:[22],foot_r:[-36],spine_01:[-10],spine_02:[-10],spine_03:[-8],neck_01:[-18],head:[-14]}
 });
 const ARM=s=>['upperarm_'+s,'lowerarm_'+s,'hand_'+s], LEG=s=>['thigh_'+s,'calf_'+s,'foot_'+s];
-let CROWD=null; const crowd=async()=>{ if(CROWD) return CROWD; try{ const t=await tex('crowd.webp').p; t.wrapS=THREE.RepeatWrapping; CROWD={t,n:8,ar:.8333}; }catch(e){ CROWD=null; } return CROWD; };
+let CROWD=null; const crowd=async()=>{ if(CROWD) return CROWD; try{ const t=await tex('crowd.webp').p; t.minFilter=THREE.LinearFilter; t.generateMipmaps=false; CROWD={t,n:8,f:12,ar:168/202}; }catch(e){ CROWD=null; } return CROWD; };
 
 export class Battle{
   constructor(cv,o){ this.cv=cv; this.o=o; this.q=o.q||'high'; this.now=0; this.ts=1; this.slow=0; this.queue=[]; this.run=false; this.dead=false; this.shake=0; this.zoom=0; this.parts=[]; this.focus=V(); this.fx=[]; }

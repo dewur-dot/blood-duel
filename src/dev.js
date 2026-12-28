@@ -1,3 +1,4 @@
+import './devui.js';
 import * as THREE from 'three'; import { buildFighter } from './fighter.js'; import { envMap } from './env.js'; import { setBase } from './human.js'; import { loadMoves, Actor, MO, POSES } from './anim.js';
 import { Battle } from './battle.js';
 window.DEV={MO,Battle,

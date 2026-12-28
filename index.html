@@ -16,7 +16,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#0E0D0C">
 <meta name="claude:viewport-fit-sides" content="cover">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nanum+Myeongjo:wght@400;700;800&family=Noto+Sans+KR:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hahmlet:wght@600;800;900&family=Gothic+A1:wght@400;500;700;800&display=swap">
 <style>
 /* Layout: one phone-width column. Ash-dark ground, bone-white type, a single ember accent. The home screen is one carved "생" plate; fights play on a dusk battlefield stage where two men run in and grapple. Committed single dark look. */
 :root{
@@ -597,7 +597,9 @@ body{background-image:radial-gradient(ellipse 70% 36% at 50% -6%,rgba(105,69,43,
 @media(prefers-reduced-motion:reduce){.btn{transition:none}}
 @supports not (height:100dvh){ body.bview .stage{height:clamp(210px,calc(100vh - 420px),430px)} body.bview .log{height:clamp(84px,14vh,150px)} }
 </style>
-<link rel="stylesheet" href="./ui.css?v=12281830">
+<link rel="stylesheet" href="./ui.css?v=12281500">
+<link rel="stylesheet" href="./skin.css?v=12281500">
+<link rel="preload" as="image" href="img/ui/hall.webp">
 </head>
 <body>
 
@@ -608,9 +610,9 @@ body{background-image:radial-gradient(ellipse 70% 36% at 50% -6%,rgba(105,69,43,
 <script src="https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore-compat.js"></script>
 <script src="./firebase-config.js"></script>
 <script src="./support-config.js?v=10231530"></script>
-<script src="./game-config.js?v=12281830"></script>
+<script src="./game-config.js?v=12281500"></script>
 <script src="./scenes.js?v=10231610"></script>
-<script src="./engine.js?v=12281830"></script>
+<script src="./engine.js?v=12281500"></script>
 <script>
 //ENGINE-START
 const RI=(a,b)=>Math.floor(Math.random()*(b-a+1))+a;
@@ -3045,7 +3047,7 @@ function figBox(h,dead){
 }
 function outfitLine(h){
   const o=h.outfit||{}; const w=CLOTHES.filter(c=>o[c.slot]===c.id).map(c=>c.name);
-  return `<span>옷차림</span><span>${w.length?w.join(' · '):'알몸 (팬티는 전사의 마지막 자존심)'}</span>`;
+  return `<span>옷차림</span><span>${w.length?w.join(' · '):'아마포 속옷만 걸쳤다'}</span>`;
 }
 function profile(h,opts){
   const alive=opts.alive!==false;
@@ -4491,7 +4493,7 @@ function animTick(now){
 }
 requestAnimationFrame(animTick);
 </script>
-<script src="./ui.js?v=12281830"></script>
-<script src="./online.js?v=12281830"></script>
+<script src="./ui.js?v=12281500"></script>
+<script src="./online.js?v=12281500"></script>
 </body>
 </html>
