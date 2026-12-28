@@ -1,0 +1,26 @@
+// 게임 전체 스위치. true/false만 바꾸면 기능이 켜지고 꺼집니다. (코드는 지우지 않고 숨겨 둔 상태)
+window.BLOOD_DUEL_CONFIG = {
+  features: {
+    war: false,        // 전쟁터 (배 → 상륙 → 난전 → 적장)
+    valhalla: false,   // 발할라 연회장 + 부활의 제단
+    revive: false,     // 운영자 되살리기
+    nation: false,     // 국가 전쟁 순위
+    season1: false     // 명예의 전당 시즌 1
+  },
+  // 결제: 토스페이먼츠 계약이 끝나고 서버(functions/)를 올리면 enabled 를 true 로.
+  // false 인 동안에는 계좌이체 신청(support.html)으로 안내합니다.
+  pay: {
+    enabled: false,
+    clientKey: '',     // 토스페이먼츠 '클라이언트 키' (공개해도 되는 키: test_ck_… 또는 live_ck_…). 시크릿 키는 절대 여기 적지 마세요.
+    api: ''            // 결제 서버 주소 예: https://asia-northeast3-blood-duel.cloudfunctions.net
+  },
+  // 파는 상품. 금액을 바꾸면 functions/products.json 도 똑같이 바꿔야 합니다 (서버가 금액을 다시 확인함).
+  products: [
+    { id: 'g1000',  name: '골드 한 줌',     gold: 1000,  price: 1000 },
+    { id: 'g5000',  name: '골드 자루',       gold: 7000,  price: 5000,  tag: '40% 덤' },
+    { id: 'g10000', name: '약탈자의 궤짝',   gold: 14000, price: 10000, rename: 1, tag: '40% 덤' },
+    { id: 'g30000', name: '왕의 보물 더미',  gold: 45000, price: 30000, rename: 2, tag: '50% 덤' }
+  ],
+  // 사업자 정보: 유료 판매 화면에 표시해야 하는 정보. 등록이 끝나면 채우세요. 비어 있으면 '준비 중'으로 나옵니다.
+  business: { company: '', owner: '', regNo: '', mailOrderNo: '', address: '', phone: '', email: '', rating: '' }
+};

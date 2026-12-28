@@ -17,7 +17,7 @@
   const say=message=>{
     ui.msg=message;
     const el=document.getElementById('sendmsg')||document.getElementById('codemsg');
-    if(el) el.textContent=message;
+    if(el&&el.offsetParent) el.textContent=message; // 접힌 칸 안에 있으면 안 보이니 위쪽 알림으로
     else { ui.notice=message; render(); }
   };
   const reason=error=>{
@@ -108,7 +108,7 @@
           say('이전 결투가 처리되었습니다. 결과를 확인한 뒤 다시 보내세요.'); return;
         }
         const oldLetter=unpackDuel(current.data().challenger)?.letter||'';
-        if(oldLetter!==letter){
+        if(oldLetter!==letter||current.data().targetUid){
           const oldId=S.pendingDuel;
           try{
             await db.runTransaction(async transaction=>{
@@ -150,13 +150,13 @@
             ?{title:'피의 결투',text:intro,url:link,files:[file]}
             :{title:'피의 결투',text:message};
           await navigator.share(payload);
-          say(file&&payload.files?'전사 프로필과 결투장을 보냈습니다. 상대의 선택은 이 기기에서 게임을 다시 열면 확인할 수 있습니다.':'결투장을 보냈습니다. 상대의 선택은 이 기기에서 게임을 다시 열면 확인할 수 있습니다.');
+          say('결투장을 보냈다. 상대가 받으면 이 화면에서 바로 결투가 시작된다.');
           return;
         }
-        catch(error){ if(error&&error.name==='AbortError'){ say('공유를 취소했습니다. 결투장은 생성되어 있습니다.'); return; } }
+        catch(error){ if(error&&error.name==='AbortError'){ say('보내기를 그만뒀다. 결투장은 써 두었으니 다시 보낼 수 있다.'); return; } }
       }
-      try{ await navigator.clipboard.writeText(copyOnly?link:message); say('결투 링크를 복사했습니다. 카카오톡에 붙여넣어 보내세요.'); }
-      catch(_){ showCode(copyOnly?link:message); say('아래 결투 링크를 직접 복사해 보내세요.'); }
+      try{ await navigator.clipboard.writeText(copyOnly?link:message); say('결투 링크를 복사했다. 대화방에 붙여넣어라.'); }
+      catch(_){ showCode(copyOnly?link:message); say('아래 결투 링크를 직접 복사해 보내라.'); }
     }catch(error){ say(reason(error)); }
     finally{ sending=false; }
   }
@@ -174,7 +174,7 @@
         closedDuel('이미 초대가 종료된 결투장입니다');
         return;
       }
-      if(data.ownerUid===firebase.auth().currentUser.uid){ say('내가 보낸 결투장입니다. 친구에게 링크를 보내세요.'); return; }
+      if(data.ownerUid===firebase.auth().currentUser.uid){ say('네가 보낸 결투장이다. 친구가 이 링크를 열어야 한다.'); return; }
       const challenger=unpackDuel(data.challenger);
       if(!challenger){ say('결투장 데이터를 읽지 못했습니다.'); return; }
       remember(id);
@@ -192,7 +192,21 @@
   });
 
   async function heroDead(db,heroId){ if(!heroId) return false; try{ const sh=await db.collection('heroes2').doc(heroId).get(); return sh.exists&&sh.data().alive===false; }catch(_){ return false; } }
-  let mercyWait=null;
+  const FATE_MS=180000; // 이긴 자가 목숨을 정할 수 있는 시간. 지나면 벤 것으로 친다
+  const fateLeft=d=>{ const t=d.decidedAt&&d.decidedAt.toMillis?d.decidedAt.toMillis():0; return Math.min(FATE_MS,FATE_MS-(Date.now()-t)); };
+  // 판결 기다리기 → 정해지면 내 전사의 생사를 기록하고 true(살았다)/false(죽었다)
+  async function fate(id){
+    const db=await ready, ref=db.collection('duels').doc(id); let d=null;
+    for(;;){ try{ const s=await ref.get(); d=s.data(); if(!d||typeof d.spared==='boolean'||fateLeft(d)<=0) break; }catch(_){} await new Promise(r=>setTimeout(r,1500)); }
+    if(!d) return false; const spared=d.spared===true; applyResult(id,Object.assign({},d,{spared}),false); S.pendingReplay=null; saveState(); return spared;
+  }
+  // 싸워 본 상대: 다음부터 링크 없이 한 번 눌러 바로 결투장을 던질 수 있게 기억
+  function noteRival(uid,h,o){
+    if(!uid) return; const m=S.rivals=S.rivals||{}, r=m[uid]||(m[uid]={w:0,l:0,d:0}); r[o]++; r.last=o; r.t=Date.now(); r.name=h.name;
+    r.h={id:h.name+uid.slice(0,5),g:h.g,cm:h.cm,outfit:h.outfit,weapon:h.weapon?{kind:h.weapon.kind,name:h.weapon.name}:null};
+    Object.entries(m).sort((a,b)=>b[1].t-a[1].t).slice(30).forEach(([k])=>delete m[k]);
+    S.hist=[{n:h.name,o,t:Date.now()}].concat(S.hist||[]).slice(0,20);
+  }
   function applyResult(id,data,show){
     if(S.handledDuels.includes(id)) return false;
     const uid=firebase.auth().currentUser.uid;
@@ -218,18 +232,21 @@
     let spared=false;
     if(isOwner&&!won&&!isDraw&&result.fled!==myIdX){
       if(data.spared===true) spared=true;
-      else if(data.spared===undefined){ const dt=data.decidedAt&&data.decidedAt.toMillis?Date.now()-data.decidedAt.toMillis():1e9; if(dt<75000){ if(!mercyWait){ mercyWait=setTimeout(()=>{ mercyWait=null; checkDuels(); },Math.max(3000,76000-dt)); } const m='상대가 너의 목숨을 저울질하고 있다… 살려줄지, 벨지. 잠시 뒤 결과가 나온다.'; if(show&&ui.notice!==m){ ui.notice=m; render(); } return false; } } }
+      else if(data.spared===undefined&&show&&fateLeft(data)>0){ // 이긴 쪽이 아직 정하지 않았다: 싸움부터 보여주고, 무릎 꿇은 채 판결을 기다린다
+        ui.rep={me:clone(me),foe:opponent,log:flipLog(result.log),win:false,draw:false,fled:null,fate:id,foeUid:data.recipientUid}; ui.duelId=null; ui.incoming=null; view='battle'; render(); return true; }
+    }
     const myId=isOwner?'B':'A', iFled=result.fled===myId, theyFled=!!result.fled&&!iFled;
     const rep={me:clone(me),foe:opponent,log:isOwner?flipLog(result.log):result.log,
       win:won,draw:isDraw,sparedMe:spared?1:0,broke:null,gain:null,fled:result.fled?(isOwner?(result.fled==='A'?'B':'A'):result.fled):null};
     if(isDraw||spared){ me.hp=me.maxhp; sync(me,true); }
-    else if(won){ rep.gain=grow(me,opponent); rep.gold=typeof winGold==='function'?winGold(me):0; if(theyFled) rep.plunder=null; else if(isRecipient&&show){ rep.mercy='ask'; rep.duelId=id; } else { rep.plunder=typeof plunderHelm==='function'?plunderHelm(me,opponent):null; if(isOwner) markDead(data.recipientHeroId,id); } rep.wins=me.wins; sync(me,true); }
+    else if(won){ rep.gain=grow(me,opponent); rep.gold=typeof winGold==='function'?winGold(me):0; if(theyFled) rep.plunder=null; else if(isRecipient&&show){ rep.mercy='ask'; rep.duelId=id; rep.at=Date.now(); } else { rep.plunder=typeof plunderHelm==='function'?plunderHelm(me,opponent):null; if(isOwner) markDead(data.recipientHeroId,id); } rep.wins=me.wins; sync(me,true); }
     else if(iFled&&typeof cowardize==='function'){ cowardize(me); sync(me,true); }
     else{
       const last=result.log[result.log.length-1];
       bury(me,last?last.text:'전사');
     }
     S.fights++;
+    rep.foeUid=isOwner?data.recipientUid:data.ownerUid; noteRival(rep.foeUid,opponent,isDraw?'d':won?'w':'l');
     if(S.pendingDuel===id) S.pendingDuel=null;
     S.pendingReplay=rep;
     S.handledDuels.push(id); saveState();
@@ -304,7 +321,7 @@
       });
       S.handledDuels.push(id); saveState();
       ui.duelId=null; ui.incoming=null; clearLink();
-      ui.notice='결투를 거절하고 도주했습니다.';
+      ui.notice='꽁무니를 뺐다. 오늘은 살았다.';
       view=S.hero?'card':'home'; render();
     }catch(error){ if(error.message==='already-decided'){ clearLink(); closedDuel('이미 초대가 종료된 결투장입니다'); } else say(reason(error)); }
   }
@@ -324,7 +341,7 @@
         if(data.status==='declined'||data.status==='cancelled'){
           if(S.pendingDuel===id) S.pendingDuel=null;
           S.handledDuels.push(id); saveState();
-          if(data.ownerUid===firebase.auth().currentUser.uid){ ui.notice=data.status==='declined'?'상대가 결투를 거절하고 도주했습니다.':'결투장이 취소되었습니다.'; render(); }
+          if(data.ownerUid===firebase.auth().currentUser.uid){ ui.notice=data.status==='declined'?'상대가 결투를 거절하고 꽁무니를 뺐다.':'결투장이 거둬졌다.'; render(); }
         }
       }
     }catch(error){ console.error('결투 결과 확인 실패',error); }
@@ -353,7 +370,7 @@
         transaction.update(ref,{status:'cancelled',decidedAt:firebase.firestore.FieldValue.serverTimestamp()});
       });
       S.pendingDuel=null; S.handledDuels.push(id); saveState();
-      ui.notice='보낸 결투장을 취소했습니다.'; render();
+      ui.notice='보낸 결투장을 거뒀다.'; render();
     }catch(error){
       if(error.message==='already-decided'){ await checkDuels(); if(S.pendingDuel){ ui.notice='상대가 이미 답했다. 결과를 불러오는 중이다…'; render(); } }
       else { // 서버가 거부해도 묶여 있지 않게: 상태를 다시 보고, 대기 중이 아니면 내 쪽에서 풀어줌
@@ -391,7 +408,7 @@
   async function redeem(code){
     const show=m=>{ ui.rmsg=m; const e=document.getElementById('redeemMsg'); if(e) e.textContent=m; };
     if(!/^[A-Z0-9]{8,16}$/.test(code||'')){ show('코드를 다시 확인해라. 영어 대문자와 숫자다.'); return; }
-    show('오딘이 공물을 확인하는 중…');
+    show('쿠폰을 확인하는 중…');
     try{
       const db=await ready, ref=db.collection('codes').doc(code), uid=firebase.auth().currentUser.uid;
       const data=await db.runTransaction(async t=>{
@@ -401,9 +418,9 @@
         t.update(ref,{redeemedBy:uid,redeemedAt:firebase.firestore.FieldValue.serverTimestamp()});
         return d;
       });
-      const g=Math.max(0,data.gold|0), r=data.rename?1:0;
+      const g=Math.max(0,data.gold|0), r=data.rename===true?1:Math.max(0,data.rename|0);
       S.gold=(S.gold||0)+g; S.renameT=(S.renameT||0)+r; S.redeemed=(S.redeemed||[]).concat(code).slice(-50); saveState();
-      ui.rmsg=`공물이 받아들여졌다. +${g.toLocaleString('ko-KR')} 골드${r?' · 이름변경 쿠폰 +1장':''}`; render();
+      ui.rmsg=`받았다. +${g.toLocaleString('ko-KR')} 골드${r?` · 이름변경 쿠폰 +${r}장`:''}`; if(data.donationId==='pay') ui.notice=`구매 완료. ${ui.rmsg}`; ui.coupons=(ui.coupons||[]).filter(c=>c.id!==code); cloudPush(true); render();
     }catch(error){
       show(error.message==='no-code'?'그런 코드는 없다.':error.message==='used'?'이미 누군가 써버린 코드다.':reason(error));
     }
@@ -425,7 +442,7 @@
       await ref.set({version:1,status:'pending',ownerUid:uid,ownerHeroId:S.hero.id,targetUid:target.uid,
         challenger:packDuel(S.hero,ui.letter||''),createdAt:firebase.firestore.FieldValue.serverTimestamp()});
       S.pendingDuel=ref.id; S.pendingTo=target.name||''; remember(ref.id); saveState();
-      ui.notice=`${target.name||'상대'}에게 결투장을 던졌다. 놈이 받으면 바로 결투가 시작된다.`; view=S.hero?'card':'home'; render();
+      ui.notice=''; ui.tab='stat'; view=S.hero?'card':'home'; render();
     }catch(error){ ui.notice=reason(error); render(); }
     finally{ sending=false; }
   }
@@ -442,12 +459,13 @@
     }catch(error){ console.warn('받은 결투장 확인 실패',error); }
   }
   /* 운영자가 게임 안에서 특정 전사에게 쿠폰을 내림 → 받은 사람은 '받은 쿠폰'에서 바로 사용 */
+  const paying={};
   let couponOff=null;
   async function watchCoupons(){
     try{ const db=await ready, uid=firebase.auth().currentUser.uid; if(couponOff) return;
       couponOff=db.collection('codes').where('uid','==',uid).onSnapshot(qs=>{
-        const list=[]; qs.forEach(doc=>{ const d=doc.data(); if(d.redeemedBy) return; if(d.donationId==='gift'&&d.to!==uid) return; list.push({id:doc.id,gold:d.gold|0,rename:!!d.rename,note:d.note||'',gift:d.donationId==='gift',at:(d.createdAt&&d.createdAt.seconds)||0}); });
-        list.sort((a,b)=>b.at-a.at); const before=(ui.coupons||[]).map(x=>x.id).join(); ui.coupons=list;
+        const list=[]; qs.forEach(doc=>{ const d=doc.data(); if(d.redeemedBy) return; if(d.donationId==='gift'&&d.to!==uid) return; list.push({id:doc.id,gold:d.gold|0,rename:d.rename===true?1:(d.rename|0),pay:d.donationId==='pay',note:d.note||'',gift:d.donationId==='gift',at:(d.createdAt&&d.createdAt.seconds)||0}); });
+        list.sort((a,b)=>b.at-a.at); const before=(ui.coupons||[]).map(x=>x.id).join(); ui.coupons=list; const paid=list.find(x=>x.pay&&!(S.redeemed||[]).includes(x.id)); if(paid&&!paying[paid.id]){ paying[paid.id]=1; redeem(paid.id); } // 카드로 산 골드는 바로 지갑에
         if(list.map(x=>x.id).join()!==before&&view!=='battle'&&view!=='war') render();
       },error=>console.warn('받은 쿠폰 확인 실패',error&&error.code||error));
     }catch(error){ console.warn('받은 쿠폰 확인 실패',error); }
@@ -485,8 +503,50 @@
     catch(error){ console.warn('상대 전사 표시 실패',error&&error.code||error); }
     if(ui.board){ const e=ui.board.find(x=>x.id===heroId); if(e) e.alive=false; }
   }
-  window.DuelOnline={dropPending,prepareKakao,send,open,accept,decline,cancel,checkDuels,isLocked,pushHero,loadBoard,redeem,giveCoupon,mercy,sendTo,declineId,setNoInvite,unblockAll};
+  /* ---- 복구 코드: 골드·물건·전사를 서버에도 저장해 두고, 다른 기기에서 되찾는다 ---- */
+  let DEV=''; try{ DEV=localStorage.getItem('bd-dev')||''; if(!DEV){ DEV=randCode(12); localStorage.setItem('bd-dev',DEV); } }catch(_){ DEV=randCode(12); }
+  function randCode(n){ const A='ABCDEFGHJKLMNPQRSTUVWXYZ23456789', b=new Uint32Array(n); crypto.getRandomValues(b); return Array.from(b,x=>A[x%A.length]).join(''); }
+  let saveT=null, saving=false;
+  const packSave=()=>{ const o=Object.assign({},S); ['board','pendingReplay','pendingDuel','pendingTo','duels','handledDuels','saveCode','saveRev','saveAt','gfx'].forEach(k=>delete o[k]); o.uid=firebase.auth().currentUser.uid; o.yard=(o.yard||[]).slice(0,30); return JSON.stringify(o); };
+  function cloudPush(now){ if(!S.saveCode) return; clearTimeout(saveT); saveT=setTimeout(()=>doSave().catch(e=>{ console.warn('서버 저장 실패',e&&e.code||e); ui.saveMsg='서버에 저장하지 못했다. 인터넷이 되면 다시 저장한다.'; }),now?300:6000); }
+  async function doSave(){ if(saving){ cloudPush(); return; } saving=true; try{ const db=await ready, ref=db.collection('saves').doc(S.saveCode), rev=Math.max(Date.now(),(S.saveRev||0)+1);
+      const other=await db.runTransaction(async t=>{ const s=await t.get(ref); if(s.exists&&s.data().dev!==DEV&&s.data().rev>(S.saveRev||0)) return s.data(); t.set(ref,{data:packSave(),dev:DEV,rev,at:firebase.firestore.FieldValue.serverTimestamp()}); return null; });
+      if(other){ load(other,S.saveCode); ui.notice='다른 기기에서 이어서 한 기록을 불러왔다.'; if(view!=='battle'){ view=S.hero?'card':'home'; render(); } return; }
+      S.saveRev=rev; S.saveAt=Date.now(); ui.saveMsg=''; rawSave(); } finally{ saving=false; } }
+  const rawSave=saveState; saveState=function(){ rawSave(); cloudPush(); }; // 저장될 때마다 서버에도
+  function load(d,code){ const o=JSON.parse(d.data), me=firebase.auth().currentUser.uid; const keep={gfx:S.gfx,board:[],seeded:true,duels:[],handledDuels:[],pendingDuel:null,pendingTo:'',pendingReplay:null};
+    if(o.hero&&o.uid&&o.uid!==me) o.hero.id=Date.now().toString(36)+Math.random().toString(36).slice(2,7); // 다른 기기의 전사는 이 기기 이름으로 새로 올린다
+    if(S.pendingDuel) dropPending(); S=Object.assign({hero:null,yard:[],fights:0,flag:'',owned:[],gold:0,renameT:0,rivals:{},hist:[]},o,keep,{saveCode:code,saveRev:d.rev,saveAt:Date.now()}); delete S.uid; rawSave(); if(S.hero) pushHero(S.hero,true); }
+  async function makeSave(){ await ready; if(!S.saveCode){ S.saveCode=randCode(20); S.saveRev=0; try{ await doSave(); }catch(e){ S.saveCode=null; throw e; } } else await doSave(); }
+  async function restore(code){ const db=await ready, s=await db.collection('saves').doc(code).get(); if(!s.exists) return false; load(s.data(),code); await doSave().catch(()=>{}); return true; }
+  async function pullSave(){ if(!S.saveCode) return; try{ const db=await ready, s=await db.collection('saves').doc(S.saveCode).get(); if(s.exists&&s.data().dev!==DEV&&s.data().rev>(S.saveRev||0)&&view!=='battle'&&!ui.rolling){ load(s.data(),S.saveCode); ui.notice='다른 기기에서 이어서 한 기록을 불러왔다.'; view=S.hero?'card':'home'; render(); } }catch(_){} }
+
+  /* ---- 카드 결제 (토스페이먼츠). 금액 확인과 승인은 서버(functions/)가 하고, 여기서는 창만 연다 ---- */
+  const PAYC=(window.BLOOD_DUEL_CONFIG||{}).pay||{};
+  const callPay=async(path,body)=>{ await ready; const token=await firebase.auth().currentUser.getIdToken(); const r=await fetch(PAYC.api.replace(/\/$/,'')+'/'+path,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify(body)}); const j=await r.json().catch(()=>({})); if(!r.ok) throw Object.assign(new Error(j.message||'결제 서버 오류'),{code:j.code||r.status}); return j; };
+  let tossP=null; const loadToss=()=>tossP||(tossP=new Promise((ok,no)=>{ const s=document.createElement('script'); s.src='https://js.tosspayments.com/v2/standard'; s.onload=()=>ok(window.TossPayments); s.onerror=()=>{ tossP=null; no(new Error('결제창 불러오기 실패')); }; document.head.appendChild(s); }));
+  async function pay(p){
+    await makeSave(); // 산 물건을 잃지 않게 복구 코드부터
+    const [T,o]=await Promise.all([loadToss(),callPay('order',{product:p.id})]); const here=location.origin+location.pathname;
+    const w=T(PAYC.clientKey).widgets({customerKey:T.ANONYMOUS}); await w.setAmount({value:o.amount,currency:'KRW'});
+    const win=await w.renderPaymentWindow({orderName:o.name});
+    await new Promise((ok,no)=>{ win.on('cancel',()=>{ try{ win.destroy(); }catch(_){} no(Object.assign(new Error('취소'),{code:'USER_CANCEL'})); });
+      win.on('paymentRequest',()=>{ Promise.resolve(w.requestPayment({orderId:o.orderId,orderName:o.name,successUrl:here+'?pay=ok',failUrl:here+'?pay=fail'})).then(ok,no); }); });
+  }
+  async function payReturn(){
+    const q=new URLSearchParams(location.search), st=q.get('pay'); if(!st) return; const v={paymentKey:q.get('paymentKey'),orderId:q.get('orderId'),amount:+q.get('amount')};
+    try{ history.replaceState(null,'',location.pathname); }catch(_){}
+    if(st!=='ok'){ ui.notice=q.get('code')==='PAY_PROCESS_CANCELED'?'결제를 취소했다. 돈은 나가지 않았다.':'결제하지 못했다. 돈은 나가지 않았다.'; render(); return; }
+    ui.notice='결제를 확인하는 중…'; render();
+    for(let i=0;i<4;i++){ try{ await callPay('confirm',v); ui.notice='결제가 끝났다. 골드를 넣는 중…'; render(); return; } catch(e){ console.error('결제 확인',e); if(typeof e.code==='string'){ ui.notice='결제가 승인되지 않았다: '+e.message; render(); return; } await new Promise(r=>setTimeout(r,1500*(i+1))); } }
+    ui.notice='결제 확인이 늦어지고 있다. 이 화면을 닫지 말고 잠시 뒤 새로고침해라. 골드가 오지 않으면 주문번호 '+v.orderId+'를 알려 달라.'; try{ localStorage.setItem('bd-pay',JSON.stringify(v)); }catch(_){} render();
+  }
+  async function payRetry(){ let v=null; try{ v=JSON.parse(localStorage.getItem('bd-pay')||'null'); }catch(_){} if(!v||!PAYC.enabled) return; try{ await callPay('confirm',v); localStorage.removeItem('bd-pay'); }catch(e){ if(typeof e.code==='string') localStorage.removeItem('bd-pay'); } }
+  if(PAYC.enabled){ payReturn(); payRetry(); }
+
+  window.DuelOnline={fate,makeSave,restore,pay,dropPending,prepareKakao,send,open,accept,decline,cancel,checkDuels,isLocked,pushHero,loadBoard,redeem,giveCoupon,mercy,sendTo,declineId,setNoInvite,unblockAll};
   if(S.hero) pushHero(S.hero,true);
+  pullSave();
   ready.then(()=>{ const ad=((window.BLOOD_DUEL_SUPPORT||{}).admins)||[]; const u=firebase.auth().currentUser; if(u&&ad.includes(u.uid)){ ui.isAdmin=true; if(view==='card'&&ui.tab==='set') render(); } }).catch(()=>{});
   const match=/#(?:[^#]*&)?duel-id=([A-Za-z0-9]{20})/.exec(location.hash);
   if(match) open(match[1]);

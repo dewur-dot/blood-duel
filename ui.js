@@ -1,0 +1,358 @@
+/* 출시판 화면: 친구에게 결투장을 던지고 싸우는 데 집중한 새 화면.
+   index.html 의 옛 화면 함수들을 같은 이름으로 덮어쓴다. (게임 규칙·능력치·결투 계산은 index.html 그대로)
+   전쟁터·발할라·부활·국가 전쟁은 지우지 않고 game-config.js 의 features 스위치로 숨겨 둔 상태. */
+const CFG=window.BLOOD_DUEL_CONFIG||{}, FT=CFG.features||{}, PAY=CFG.pay||{}, PRODUCTS=CFG.products||[], BIZ=CFG.business||{};
+let V5=!!(window.BDE&&BDE.ok); // 새 3D 엔진을 쓸 수 있는가
+const SND=V5?BDE.Sound:{play(){},unlock(){},set(){},drums(){},stopDrums(){}};
+document.body.classList.add('v5');
+if(S.gfx&&!S.gfx.v5){ S.gfx={q:IS_PHONE?'mid':'high',mode:'3d',v5:1}; saveState(); } // 새 엔진에 맞춰 그래픽 설정을 한 번 새로 잡음
+if(S.sound===undefined) S.sound=true; SND.set(S.sound);
+if(S.vibe===undefined) S.vibe=true;
+if(!S.rivals||typeof S.rivals!=='object') S.rivals={};
+if(!Array.isArray(S.hist)) S.hist=[];
+const vib=p=>{ if(S.vibe) try{ navigator.vibrate&&navigator.vibrate(p); }catch(e){} };
+const josa=(w,a,b)=>{ const c=String(w).charCodeAt(String(w).length-1); return w+((c>=0xAC00&&c<=0xD7A3&&(c-0xAC00)%28)?a:b); }; // 이/가, 을/를
+
+/* ---------- 옷차림 → 새 엔진 ---------- */
+const TOPV={5:['vest','fur'],1:['cloth','tunic'],2:['vest','leather'],6:['cloth','quilt'],7:['cloth','leather'],8:['mail','scale'],3:['mail','mail'],9:['mail','scale'],4:['plate','mail'],10:['plate','mail']};
+const BOTV={3:['loin','fur'],1:['pants','pants'],4:['pants','fur'],2:['pants','leather'],5:['pants','quilt'],6:['pants','leather'],7:['pants','leather'],8:['pants','mail'],9:['pants','scale'],10:['pants','mail'],11:['grass','cloth'],12:['grass','cloth']};
+function vis5(h){
+  const o=h.outfit||{}, g=h.g||{}, t=gearOf('top',o.top), b=gearOf('bottom',o.bottom), m=gearOf('helm',o.helm), v={};
+  if(t){ const k=TOPV[t.id]||['cloth','tunic']; v.top={kind:k[0],tile:k[1],col:t.col==='tunic'?(g.tunic||'#7A6A50'):t.col,metal:t.met?1:0,tier:t.tier}; }
+  if(b){ const k=BOTV[b.id]||['pants','pants']; v.bottom={kind:k[0],tile:k[1],col:b.col==='pants'?(g.pants||'#4A3A2A'):b.col,metal:b.met?1:0,tier:b.tier}; if(b.col2) v.bottom.greave=b.col2; }
+  if(m) v.helm={style:m.style,col:m.col};
+  if(o.boots) v.boots=1; if(o.fur) v.fur=1;
+  return v;
+}
+if(V5){ BDE.vis=vis5; bustCanvas=(h,w,hh)=>BDE.bust(h,w,hh); }
+
+/* ---------- 3D 그림 칸 ---------- */
+const E3=new Map(); let E3N=0;
+const TH=new Map(); // 작은 초상화는 한 번 그려서 그림으로 보관
+const heroKey=(h,m,dead)=>m+(dead?'x':'')+JSON.stringify([h.id||h.name,h.g,h.outfit||{},h.weapon&&h.weapon.kind]);
+function e3(h,mode,o={}){
+  if(!V5) return mode==='idle'||mode==='birth'?`<div class="old2d">${fig3d(h,o.dead,300,'idle')}</div>`:drawPortrait(Object.assign({},h,{flag:''}),!!o.dead);
+  const k=heroKey(h,mode,o.dead), id='e'+(++E3N);
+  if(mode==='thumb'&&TH.has(k)) return `<img class="e3d ready" alt="" src="${TH.get(k)}">`;
+  E3.set(id,{h,mode,k,dead:!!o.dead,static:!!o.static}); return `<canvas class="e3d" data-e="${id}"${o.id?` id="${o.id}"`:''} aria-label="${esc(h.name||'전사')}"></canvas><span class="ldg">${mode==='thumb'?'':'전사를 부르는 중…'}</span>`;
+}
+function mount5(keep){
+  document.querySelectorAll('canvas.e3d[data-e]').forEach(cv=>{ const d=E3.get(cv.dataset.e); if(!d) return; E3.delete(cv.dataset.e);
+    const old=keep&&keep.get(d.k); if(old){ keep.delete(d.k); old.id=cv.id; cv.replaceWith(old); return; } // 화면을 다시 그려도 움직이던 전사는 그대로
+    cv._k=d.k; BDE.mount(cv,{h:d.h,mode:d.mode,dead:d.dead,static:d.static,onReady:()=>{ if(d.mode==='birth'&&ui.onBirth) ui.onBirth(); },
+      onFail:()=>{ const s=cv.nextElementSibling; if(s) s.textContent=''; cv.outerHTML=drawPortrait(Object.assign({},d.h,{flag:''}),d.dead); if(d.mode==='birth'&&ui.onBirth) ui.onBirth(); },
+      onShout:()=>{ SND.play('cheer',.7); const b=cv.closest('.dhs'); if(b){ b.classList.remove('shout'); void b.offsetWidth; b.classList.add('shout'); } }}); });
+  E3.clear();
+}
+setInterval(()=>{ document.querySelectorAll('canvas.e3d').forEach(cv=>{ const v=cv._s; if(v&&v.mode==='thumb'&&v.drawn&&!cv._sv){ cv._sv=1; try{ TH.set(cv._k,cv.toDataURL('image/webp',.86)); if(TH.size>120) TH.delete(TH.keys().next().value); }catch(e){} } }); },700);
+
+/* ---------- 공통 틀 ---------- */
+const IC={
+  duel:'<path d="M4 3l9 9M3 4l1-1 3 .5M11.5 13.5l2-2 2 2-2 2zM15 15l5 5M20 3l-9 9M21 4l-1-1-3 .5M12.500 13.500l-2-2-2 2 2 2zM9 15l-5 5" />',
+  me:'<path d="M5 11C5 6 8 3 12 3s7 3 7 8v2H5zM12 3v14M9 13v4l3 4 3-4v-4M5 13l1 5M19 13l-1 5"/>',
+  shop:'<path d="M4 9h16l-1.300 11H5.300zM8 9V7a4 4 0 0 1 8 0v2M9 14h6"/>',
+  rank:'<path d="M7 4h10v5a5 5 0 0 1-10 0zM7 5H3.500c0 4 1.500 5.500 4 6M17 5h3.500c0 4-1.500 5.500-4 6M12 14v4M8 21h8M9.500 18h5"/>',
+  gear:'<circle cx="12" cy="12" r="3.200"/><path d="M12 2.500v3M12 18.500v3M2.500 12h3M18.500 12h3M5.300 5.300l2.100 2.100M16.600 16.600l2.100 2.100M18.700 5.300l-2.100 2.100M7.400 16.600l-2.100 2.100"/>'
+};
+const icon=k=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[k]}</svg>`;
+topbar=function(){ return `<header class="top"><span class="brand">피의 결투</span><span class="topr"><button class="gpill" data-act="x-gold" aria-label="골드 ${S.gold||0}, 골드 사기"><i></i>${Math.round(S.gold||0).toLocaleString('ko-KR')}<u>+</u></button><button class="icbtn" data-act="tab" data-t="set" aria-label="설정">${icon('gear')}</button></span></header>`; };
+function curNav(){ if(view==='rank'||view==='detail') return 'rank'; if(view==='card'||view==='home') return ui.tab==='shop'?'shop':ui.tab==='me'||ui.tab==='record'?'me':ui.tab==='set'?'':'duel'; return 'duel'; }
+function navHtml(){ const c=curNav(); return `<nav class="bnav" aria-label="메뉴"><div>${[['duel','결투'],['me','전사'],['shop','상점'],['rank','명예의 전당']].map(([k,l])=>`<button data-act="x-nav" data-n="${k}" class="${c===k?'on':''}"${c===k?' aria-current="page"':''}>${icon(k)}${l}</button>`).join('')}</div></nav>`; }
+const isNew=()=>!S.hero&&!S.fights&&!S.yard.length;
+const NONAV=['battle','rolling','born','incoming','war','valhalla','nation'];
+
+render=function(){
+  if(view==='battle'&&ui.playing&&ui.playing===ui.rep&&$('#stage')) return; // 싸우는 중에는 화면을 처음부터 다시 그리지 않는다
+  if(!FT.valhalla&&view==='valhalla'||!FT.war&&view==='war') view=S.hero?'card':'home';
+  clearTimeout(ui.timer); (ui.tms||[]).forEach(clearTimeout); ui.tms=[];
+  if(ui.b5){ ui.b5.dispose(); ui.b5=null; } if(view!=='battle'){ ui.playing=null; SND.stopDrums(); if(V5) BDE.studio.resume(); }
+  const keep=new Map(); if(V5&&view!=='battle') document.querySelectorAll('canvas.e3d').forEach(c=>{ if(c._k&&c._s&&!c._s.failed) keep.set(c._k,c); });
+  const nobody=!S.hero&&(view==='home'||view==='card')&&(ui.tab||'stat')==='stat';
+  const nav=!NONAV.includes(view)&&!isNew();
+  app.innerHTML=(nobody?homeView():(views[view]||cardView)())+(nav?navHtml():'');
+  document.body.classList.toggle('nobody',nobody&&isNew()); document.body.classList.toggle('full',!nav);
+  document.body.classList.toggle('bview',view==='battle'); document.body.classList.toggle('v5',V5||view!=='battle'); document.body.classList.toggle('b2d',view==='battle'&&!V5);
+  if(S.resetNotice&&!ui.notice){ ui.notice='세상이 다시 시작됐다. 모든 전사가 초기화되었다. (골드와 쿠폰은 그대로)'; S.resetNotice=0; saveState(); }
+  const quiet=['battle','war','born','rolling','nation'].includes(view), top=h=>{ const t=app.querySelector('.top'); t?t.insertAdjacentHTML('afterend',h):app.insertAdjacentHTML('afterbegin',h); };
+  if(S.pendingDuel&&!quiet&&view!=='invite'&&!(view==='card'&&curNav()==='duel')) top(`<section class="pendbar"><span>${S.pendingTo?esc(S.pendingTo)+'에게 ':''}보낸 결투장의 답을 기다리는 중</span><button class="linkbtn" data-act="cancelduel">거두기</button></section>`);
+  if((ui.coupons||[]).length&&!(view==='card'&&ui.tab==='set')&&!quiet&&view!=='incoming'){ const c=ui.coupons[0];
+    top(`<section class="inbox cpban"><b>${c.pay?'구매한 골드가 도착했다':c.gift?'운영자가 선물을 보냈다':'신청한 골드가 도착했다'}: ${couponTxt(c)}</b>${c.note&&!c.pay?`<i>"${esc(c.note)}"</i>`:''}<div><button class="btn primary" data-act="useCoupon" data-code="${esc(c.id)}">바로 받는다</button>${ui.coupons.length>1?`<button class="btn" data-act="couponGo">모두 보기 (${ui.coupons.length})</button>`:''}</div></section>`); }
+  if((ui.inbox||[]).length&&S.hero&&!S.noInvite&&!quiet&&view!=='incoming'){ const it=ui.inbox[0];
+    top(`<section class="inbox"><b>${esc(josa(it.name,'이','가'))} 너에게 결투장을 던졌다!</b>${it.letter?`<i>"${esc(it.letter)}"</i>`:''}${ui.inbox.length>1?`<span>외 ${ui.inbox.length-1}장 더</span>`:''}<div><button class="btn primary" data-act="inboxOpen" data-id="${it.id}">결투장을 본다</button><button class="btn" data-act="inboxNo" data-id="${it.id}">거절</button><button class="linkbtn" data-act="inboxBlock" data-id="${it.id}">차단</button></div></section>`); }
+  if(ui.notice&&view!=='battle') top(`<section class="card note" role="status">${esc(ui.notice)} <button class="linkbtn" data-act="dismissnotice">닫기</button></section>`);
+  const vk=view+'|'+(view==='card'||view==='home'?ui.tab||'stat':''); if(ui.vk!==vk){ ui.vk=vk; try{ window.scrollTo(0,0); }catch(_){} }
+  if(V5&&view!=='battle') mount5(keep); else if(!V5) mount3d();
+  if(view!=='battle'&&S.pendingReplay){ S.pendingReplay=null; saveState(); }
+  if(view==='card'&&ui.tab==='shop'){ // 산 직후·골드 부족은 어디를 보고 있든 눈앞에 뜨게
+    if(ui.askEquip){ const q=ui.askEquip; ui.askEquip=null; sheet(`<h2>${esc(q.name)}</h2><p>${fmtG(q.price)}로 샀다. 전사가 죽어도 네 것이다.</p><button class="btn primary" id="eqY">바로 장착</button><button class="linkbtn" data-x="1">나중에</button>`,(e,ov)=>{ if(e.target.id!=='eqY'||!S.hero) return; ov.remove(); if(q.k==='w') S.hero.weapon={...WEAPONS[q.i]}; else { const c=CLOTHES[q.i]; S.hero.outfit[c.slot]=c.id; } sync(S.hero,true); saveState(); SND.play('blade',.5); render(); }); SND.play('coin'); }
+    else if(/모자라다/.test(ui.msg||'')){ const m=ui.msg; ui.msg=''; sheet(`<h2>골드가 모자라다</h2><p>${esc(m.replace(/ 더 죽이고 와라\.$/,''))}</p><button class="btn primary" id="gdY">골드 채우러 가기</button><button class="linkbtn" data-x="1">닫기</button>`,(e,ov)=>{ if(e.target.id!=='gdY') return; ov.remove(); ui.scat='gold'; ui.tryOn=null; render(); window.scrollTo(0,0); }); } }
+  if(view==='battle'){ ui.b3=null; ui.brk={}; try{ window.scrollTo(0,0); }catch(e){} play(); }
+};
+
+/* ---------- 첫 화면: 전사가 없을 때 ---------- */
+homeView=function(){
+  const last=S.yard[0], portal=`<button class="bigroll" data-act="roll" aria-label="전사로 태어나기"><svg class="portal" viewBox="0 0 200 200" aria-hidden="true"><defs><radialGradient id="pg" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#ffb35c"/><stop offset=".35" stop-color="#c8381b"/><stop offset=".75" stop-color="#3a0c08"/><stop offset="1" stop-color="#120807"/></radialGradient><path id="rr" d="M100,100 m-78,0 a78,78 0 1,1 156,0 a78,78 0 1,1 -156,0"/></defs><circle cx="100" cy="100" r="96" fill="#100c0b" stroke="#5a4636" stroke-width="3"/><g class="ring"><text font-size="15" fill="#d8762a" letter-spacing="3.2"><textPath href="#rr">ᚠᚢᚦᚨᚱᚲᚷᚹᚺᚾᛁᛃᛇᛈᛉᛊᛏᛒᛖᛗᛚᛜᛞᛟᚠᚢᚦᚨᚱᚲᚷᚹ</textPath></text></g><circle cx="100" cy="100" r="66" fill="none" stroke="#7a3a1c" stroke-width="2" stroke-dasharray="3 6" class="ring2"/><circle class="core" cx="100" cy="100" r="58" fill="url(#pg)"/><text class="rune" x="100" y="128" text-anchor="middle" font-size="84" fill="#fff1d6">ᛉ</text></svg><span class="plabel">${last?'다시 태어난다':'전사로 태어난다'}</span></button>`;
+  return (isNew()?'':topbar())+`<section class="birth b5">${isNew()?`<h1 class="ttl">피의 결투</h1><p class="ttls">전사로 태어나 친구에게 결투장을 던져라. 받으면 싸우고, 지면 죽는다.</p>`:last?`<p class="ttls"><b>${esc(last.name)}</b>, ${last.wins}킬을 남기고 쓰러졌다.<br>무기와 옷, 골드는 그대로 남아 있다.</p>`:''}${portal}${ui.revenge?`<p class="ttls">태어나는 대로 <b>${esc(ui.revenge.name)}</b>에게 복수할 수 있다.</p>`:''}${isNew()?`<button class="linkbtn" data-act="x-restore">하던 게임이 있다 (복구 코드)</button>`:''}</section>`;
+};
+
+/* ---------- 결투 (홈) ---------- */
+const LETTERS=['덤벼라. 겁나면 도망치든가.','네 이빨을 세어 주마.','오늘 까마귀가 배부르겠군.','도끼가 굶주렸다. 이리 와라.','발할라에 네 자리를 맡아 뒀다.'];
+const rivalList=()=>Object.entries(S.rivals).map(([uid,r])=>Object.assign({uid},r)).sort((a,b)=>b.t-a.t);
+function rivalRow(r){ return `<div class="riv"><span class="pt">${e3(Object.assign({name:r.name},r.h),'thumb')}</span><div><b class="n">${esc(r.name)}</b><span class="wl"><i class="w">${r.w}승</i> <i class="l">${r.l}패</i>${r.d?` ${r.d}무`:''}${r.last==='l'?' · 마지막엔 졌다':r.last==='w'?' · 마지막엔 이겼다':''}</span></div><button class="btn primary" data-act="x-rematch" data-uid="${esc(r.uid)}"${S.pendingDuel?' disabled':''}>${r.last==='l'?'복수':'한판 더'}</button></div>`; }
+function duelHome(){
+  const h=S.hero, rv=rivalList(), rev=ui.revenge&&!S.pendingDuel?ui.revenge:null;
+  const cta=S.pendingDuel?`<section class="card panel wait5"><h2>답을 기다리는 중</h2><p class="note">${S.pendingTo?`${esc(S.pendingTo)}에게 보낸 결투장이다. `:''}상대가 받는 순간 이 화면에서 바로 결투가 시작된다. 화면을 꺼도 다음에 열면 결과를 볼 수 있다.</p><div class="two">${S.pendingTo?'<button class="btn" data-act="accept">연습 결투</button>':'<button class="btn primary" data-act="invite">링크 다시 보내기</button>'}<button class="btn" data-act="cancelduel">결투장 거두기</button></div></section>`
+    :`${rev?`<button class="cta" data-act="x-rematch" data-uid="${esc(rev.uid)}"><b>${esc(rev.name)}에게 복수한다</b><span>바로 결투장이 날아간다</span></button>`:''}<button class="cta${rev?' sub':''}" data-act="invite"><b>친구에게 결투장 던지기</b><span>카카오톡이나 링크로 보내면 끝</span></button>`;
+  return topbar()+`<section class="dh"><div class="dhs"><span class="scream" aria-hidden="true">으아아아!!</span>${e3(h,'idle')}<div class="dhn"><div><h1 class="${winCls(h.wins)}">${flg(h)}${esc(h.name)}</h1><p>${esc(h.nick)} · ${fmtH(h.cm)}</p></div><div class="kills"><b>${h.wins}</b><span>죽인 자</span></div></div></div></section>`+cta+
+    (S.pendingDuel?'':`<button class="btn" data-act="accept">연습 결투로 몸 풀기</button>`)+
+    `<div class="sec"><h2>${rv.length?'피를 본 사이':'결투는 이렇게'}</h2>${rv.length?`<span>${rv.length}명</span>`:''}</div>`+
+    (rv.length?rv.slice(0,ui.allRiv?30:5).map(rivalRow).join('')+(rv.length>5&&!ui.allRiv?'<button class="linkbtn" data-act="x-allriv">모두 보기</button>':''):`<div class="empty3"><div><i>ᚠ</i><span>친구에게 결투장 링크를 보낸다</span></div><div><i>ᚢ</i><span>친구가 전사로 태어나 결투를 받는다. 설치도 가입도 없다</span></div><div><i>ᚦ</i><span>둘이 같은 싸움을 본다. 이긴 자가 목숨을 쥔다</span></div></div>`)+
+    `<details class="card codebox"><summary>친구에게 받은 링크가 있다</summary><textarea id="codeIn" rows="2" placeholder="받은 메시지를 그대로 붙여넣기" autocomplete="off" aria-label="결투 링크"></textarea><div class="note" id="codemsg">${esc(ui.codemsg||'')}</div><button class="btn" data-act="joincode">결투장 열기</button></details>`;
+}
+
+/* ---------- 전사 ---------- */
+function meView(){
+  const h=S.hero; if(!h) return `<p class="note center">전사가 없다. 먼저 태어나라.</p><button class="btn primary" data-act="x-nav" data-n="duel">태어나러 간다</button>`+graves();
+  const best=Math.max(h.wins,...S.yard.map(y=>y.wins||0),0), box=(n,l)=>`<div class="rec"><b>${n}</b><span>${l}</span></div>`;
+  return profile(h,{kills:h.wins,weapon:true,mine:true})+
+    `<section class="card panel"><h2>전적</h2><div class="recs">${box(S.fights||0,'벌인 결투')}${box(best,'최다 처치')}${box(S.yard.length,'묻힌 전사')}</div>${S.hist.length?S.hist.slice(0,10).map(x=>`<div class="his"><b class="${x.o}">${{w:'승리',l:'패배',d:'무승부'}[x.o]}</b><div>${esc(x.n)}</div><span>${new Date(x.t).toLocaleDateString('ko-KR',{month:'numeric',day:'numeric'})}</span></div>`).join(''):''}</section>`+graves();
+}
+function graves(){ if(!S.yard.length) return ''; return `<div class="sec"><h2>묘지</h2><span>${S.yard.length}명</span></div>`+S.yard.slice(0,8).map(y=>`<div class="riv"><span class="pt dead">${e3({g:y.g,name:y.name,cm:y.cm,outfit:{},weapon:null},'thumb',{dead:true})}</span><div><b class="n">${esc(y.name)}</b><span class="wl">${y.wins}킬 · ${esc(String(y.cause).slice(0,46))}</span></div><span></span></div>`).join(''); }
+profile=function(h,opts){
+  const alive=opts.alive!==false;
+  const slot=opts.mine?`<label class="flagslot${h.flag?' has':''}" title="내 국기 설정"><span>${h.flag?flagSvg(h.flag,'flgbig'):'국기'}</span><select id="flagSel" aria-label="내 국기">${'<option value="">국기 없음</option>'+FLAGS.map(f=>`<option value="${f}"${h.flag===f?' selected':''}>${f} ${FLAGN[f]||''}</option>`).join('')}</select></label>`:'';
+  return `<section class="dh"><div class="dhs">${e3(h,'idle',{dead:!alive})}<div class="dhn"><div><h1 class="${winCls(opts.kills)}">${opts.mine?'':flg(h)}${esc(h.name)}</h1><p>${esc(h.nick||'')} · ${fmtH(h.cm)} · ${fmtKg(h.kg)}${opts.status?` · ${opts.status}`:''}</p></div>${slot||`<div class="kills"><b>${opts.kills}</b><span>죽인 자</span></div>`}</div></div></section>`+
+    `<section class="card hero">${h.tags&&h.tags.length?`<div class="tags">${h.tags.map(t=>`<span class="tag${t[1]?' rare':''}">${t[0]}</span>`).join('')}</div>`:''}${opts.weapon?`<div class="wrow">${weaponLine(h)}</div>`:''}<div class="wrow">${outfitLine(h)}</div>${statSheet(h)}</section>`+
+    `<details class="card"><summary>타고난 생김새 (1~10)</summary>${looksSheet(h)}</details>`;
+};
+
+/* ---------- 상점 ---------- */
+if(!SHOPCATS.some(c=>c[0]==='gold')) SHOPCATS.unshift(['gold','골드']);
+const COIN=(n)=>{ let s=''; const P=n<2?[[33,42],[26,45],[40,45]]:n<3?[[24,44],[34,46],[44,44],[29,38],[39,38]]:n<4?[[18,46],[28,48],[38,48],[48,46],[23,40],[33,41],[43,40],[28,33],[38,33]]:[[12,47],[22,49],[33,50],[44,49],[54,47],[17,41],[28,42],[38,42],[49,41],[22,34],[33,35],[44,34],[28,27],[38,27],[33,20]];
+  P.forEach(([x,y])=>{ s+=`<ellipse cx="${x}" cy="${y}" rx="8" ry="4.600" fill="#8a5a12"/><ellipse cx="${x}" cy="${y-2.4}" rx="8" ry="4.600" fill="#e9b23e" stroke="#7a4e0e" stroke-width=".8"/><ellipse cx="${x-1}" cy="${y-3}" rx="4.600" ry="2.200" fill="none" stroke="#fbe3a0" stroke-width="1"/>`; }); return `<svg viewBox="0 0 66 58" aria-hidden="true">${s}</svg>`; };
+const won=n=>Number(n).toLocaleString('ko-KR')+'원';
+function goldShop(){ return `<p class="note">골드로 무기와 옷을 산다. 산 물건은 전사가 죽어도 네 것으로 남는다.</p>`+PRODUCTS.map((p,i)=>`<button class="prod" data-act="x-buy" data-p="${p.id}">${COIN(i+1)}<span><b>${p.gold.toLocaleString('ko-KR')} 골드${p.tag?`<i class="tg">${esc(p.tag)}</i>`:''}</b><em>${esc(p.name)}${p.rename?` · 이름변경 쿠폰 ${p.rename}장`:''}</em></span><span class="pr">${won(p.price)}</span></button>`).join('')+legalLine(); }
+function legalLine(){ const b=BIZ; return `<p class="legal">${b.company?`${esc(b.company)} · 대표 ${esc(b.owner)} · 사업자등록번호 ${esc(b.regNo)}${b.mailOrderNo?` · 통신판매업 ${esc(b.mailOrderNo)}`:''}<br>${esc(b.address)} · ${esc(b.phone)} · ${esc(b.email)}<br>`:''}${b.rating?`${esc(b.rating)}<br>`:''}<a href="./legal.html#terms">이용약관</a> · <a href="./legal.html#privacy">개인정보 처리방침</a> · <a href="./legal.html#refund">환불 안내</a> · <a href="./legal.html#odds">뽑기 확률</a></p>`; }
+shopHtml=function(){
+  const h=S.hero, o=h.outfit||{}, cat=ui.scat||'weapon', ty=ui.tryOn;
+  const show=ty?Object.assign({},h,{outfit:Object.assign({},o,ty.k==='c'?{[CLOTHES[ty.i].slot]:CLOTHES[ty.i].id}:{}),weapon:ty.k==='w'?Object.assign({},WEAPONS[ty.i]):h.weapon}):h;
+  const eq=[['무기',h.weapon?h.weapon.name:'맨주먹',h.weapon?`<button class="mini" data-act="unequip">해제</button>`:'']].concat(['helm','top','bottom','boots','fur'].map(sl=>{ const it=gearOf(sl,o[sl]); return it?[SLOTN[sl],it.name,`<button class="mini" data-act="strip" data-i="${CLOTHES.indexOf(it)}">벗기</button>`]:null; }).filter(Boolean));
+  const fig=cat==='gold'||cat==='name'?'':`<div class="shopfig">${e3(show,'idle')}<div class="eqs">${ty?`<b class="df">입어보는 중</b><b>${esc(ty.name)}</b><div><button class="mini" data-act="x-untry">벗어 놓기</button></div>`:`<span class="df">공격 +${h.weapon?h.weapon.atk:0} · 맷집 +${outfitDef(h)}</span>`+eq.map(r=>`<div>${esc(r[1])}${r[2]}</div>`).join('')}</div></div>`;
+  const tabs=`<div class="scats">${SHOPCATS.map(([k,l])=>`<button class="sct${cat===k?' on':''}" data-act="scat" data-c="${k}">${l}</button>`).join('')}</div>`;
+  const card=(ic,name,sub,price,btn,on,t)=>`<div class="scard${on?' on':''}"${t?` data-act="x-try" data-k="${t[0]}" data-i="${t[1]}"`:''}>${ic}<b>${name}</b><span>${sub}</span><em>${price}</em>${btn}</div>`;
+  let body='';
+  if(cat==='gold') body=goldShop();
+  else if(cat==='name') body=`<div class="item namebox"><div class="info"><b>이름 바꾸기</b><span>이름변경 쿠폰 ${S.renameT||0}장 보유 · 10,000원 이상 골드 상품에 들어 있다 (최대 12자)</span></div><div class="namerow"><input id="nameInput" maxlength="12" placeholder="새 이름" autocomplete="off" aria-label="새 이름"><button class="btn small" data-act="rename">바꾸기</button></div></div>`;
+  else if(cat==='weapon') body=`<div class="sgrid">${WEAPONS.map((w,i)=>{ if(w.off) return ''; const on=h.weapon&&h.weapon.kind===w.kind, ow=owns('w:'+w.kind); return card(weaponIcon(w.kind),w.name,`공격 +${w.atk}`,ow?'보유':fmtG(w.price),on?`<button class="btn small" data-act="unequip">해제</button>`:`<button class="btn small primary" data-act="buy" data-i="${i}">${ow?'장착':'구매'}</button>`,on,['w',i]); }).join('')}</div>`;
+  else body=`<div class="sgrid">${CLOTHES.map((c,i)=>[c,i]).filter(([c])=>cat==='etc'?(c.slot==='boots'||c.slot==='fur'):c.slot===cat).sort((x,y)=>x[0].tier-y[0].tier).map(([c,i])=>{ const worn=o[c.slot]===c.id, ow=!c.price||owns(c.slot+':'+c.id);
+      return card(itemIcon(c),`${c.fun?'':`<i class="tierb" style="background:${TIER_C(c.tier)}">${c.tier}</i>`}${c.name}`,`${c.fun?'장난감':cat==='etc'?SLOTN[c.slot]:c.tier+'단계'}${c.def?` · 맷집 +${c.def}`:''}`,c.price?(ow?'보유':fmtG(c.price)):'무료',`<button class="btn small${worn?'':' primary'}" data-act="${worn?'strip':'wear'}" data-i="${i}">${worn?'해제':ow?'장착':'구매'}</button>`,worn,['c',i]); }).join('')}</div>`;
+    return `<section class="card panel shop2"><h2>비겁한 겁쟁이들의 집</h2>${fig}${tabs}${ui.msg&&!/모자라다/.test(ui.msg)?`<div class="askeq" role="status"><b>${esc(ui.msg)}</b></div>`:''}${body}</section>`;
+};
+
+/* ---------- 결제 ---------- */
+function sheet(html,on){ document.querySelectorAll('.sheet5').forEach(x=>x.remove()); const ov=document.createElement('div'); ov.className='sheet5'; ov.setAttribute('role','dialog'); ov.setAttribute('aria-modal','true'); ov.innerHTML=`<div>${html}</div>`; document.body.append(ov); ov.addEventListener('click',e=>{ if(e.target===ov||e.target.closest('[data-x]')){ ov.remove(); return; } on&&on(e,ov); }); return ov; }
+function buySheet(id){
+  const p=PRODUCTS.find(x=>x.id===id); if(!p) return; const gets=`${p.gold.toLocaleString('ko-KR')} 골드${p.rename?` + 이름변경 쿠폰 ${p.rename}장`:''}`;
+  if(!PAY.enabled) return sheet(`<h2>${esc(p.name)}</h2><p><b>${gets}</b> · ${won(p.price)}</p><p>카드 결제는 준비 중이다. 지금은 계좌이체로 신청하면, 운영자가 입금을 확인한 뒤 이 게임 화면으로 바로 보내 준다.</p><a class="btn primary" href="${SUPPORT_URL}?amount=${p.price}">계좌이체로 신청하기</a><button class="linkbtn" data-x="1">닫기</button>`);
+  sheet(`<h2>${esc(p.name)}</h2><p><b>${gets}</b></p><p>결제 금액 <b>${won(p.price)}</b> (부가세 포함)</p>
+    <label class="ck"><input type="checkbox" id="payOk"><span>구매 내용과 <a href="./legal.html#refund">환불 안내</a>를 확인했고 결제에 동의한다. 미성년자는 부모님(법정대리인)의 동의가 필요하며, 동의 없이 결제하면 취소할 수 있다.</span></label>
+    <button class="btn primary" id="payGo" disabled>${won(p.price)} 결제하기</button><p class="note" id="payMsg" role="status"></p><button class="linkbtn" data-x="1">그만둔다</button>`,(e,ov)=>{
+      if(e.target.id==='payOk') ov.querySelector('#payGo').disabled=!e.target.checked;
+      if(e.target.id==='payGo'){ const b=e.target, m=ov.querySelector('#payMsg'); b.disabled=true; m.textContent='결제창을 여는 중…'; DuelOnline.pay(p).catch(er=>{ console.error(er); m.textContent=er&&er.code==='USER_CANCEL'?'결제를 취소했다.':'결제창을 열지 못했다. 잠시 뒤 다시 시도해라.'; b.disabled=false; }); } });
+}
+
+/* ---------- 설정 ---------- */
+settingsHtml=function(){
+  const seg=(act,cur,l)=>`<span class="seg" role="group">${l.map(([v,t])=>`<button data-act="${act}" data-v="${v}" class="${String(cur)===String(v)?'on':''}" aria-pressed="${String(cur)===String(v)}">${t}</button>`).join('')}</span>`;
+  return (ui.isAdmin?`<a class="btn adminbtn" href="./support.html?admin">운영자 · 입금 확인 페이지</a>`:'')+
+  `<section class="card panel"><h2>설정</h2><div class="setl"><div>소리${seg('x-snd',!!S.sound,[[true,'켬'],[false,'끔']])}</div><div>진동${seg('x-vib',!!S.vibe,[[true,'켬'],[false,'끔']])}</div>${V5?`<div>그래픽${seg('x-q',S.gfx.q,[['high','높음'],['mid','보통'],['low','낮음']])}</div>`:''}<div>결투장 받기${seg('x-inv',!S.noInvite,[[true,'받음'],[false,'거부']])}</div></div>${(S.blocked||[]).length?`<button class="linkbtn" data-act="unblock">차단한 ${S.blocked.length}명 모두 풀기</button>`:''}</section>`+
+  `<section class="card panel"><h2>내 골드와 물건 지키기</h2>${S.saveCode?`<p class="note">이 코드가 있으면 폰을 바꾸거나 다른 앱에서 열어도 골드, 무기, 옷, 전사를 되찾을 수 있다. 남에게 보여주지 마라.</p><div class="bcode" id="bcode">${esc(S.saveCode.replace(/(.{4})(?=.)/g,'$1-'))}</div><button class="btn" data-act="x-copycode">복구 코드 복사</button><p class="note" id="saveMsg">${esc(ui.saveMsg||(S.saveAt?'자동 저장되고 있다.':'저장을 준비하는 중…'))}</p>`:`<p class="note">지금은 이 브라우저에만 저장된다. 브라우저 기록을 지우면 산 물건까지 사라진다. 복구 코드를 만들어 두면 안전하다.</p><button class="btn primary" data-act="x-mkcode">복구 코드 만들기</button><p class="note" id="saveMsg">${esc(ui.saveMsg||'')}</p>`}<button class="linkbtn" data-act="x-restore">다른 기기의 복구 코드 입력</button></section>`+
+  `<section class="card panel"><h2>쿠폰</h2><div class="redeem"><input id="codeRedeem" maxlength="16" placeholder="쿠폰 코드" autocomplete="off" autocapitalize="characters" aria-label="쿠폰 코드"><button class="btn" data-act="redeem">받기</button></div><div class="note" id="redeemMsg" role="status">${esc(ui.rmsg||'')}</div>${couponList()}</section>`+
+  `<section class="card panel"><div class="setl"><a href="./legal.html#terms">이용약관</a><a href="./legal.html#privacy">개인정보 처리방침</a><a href="./legal.html#refund">환불 안내</a><a href="./legal.html#odds">뽑기 확률</a><a href="./legal.html#credits">만든 것과 빌린 것</a></div></section>`+
+  `<section class="card panel"><h2>처음부터 다시</h2><p class="note">전사, 묘지, 전적이 모두 사라진다. 골드와 산 물건, 쿠폰은 남는다.</p>${ui.confirmReset?`<div class="confirm"><button class="btn danger" data-act="reset">모두 지운다</button><button class="btn" data-act="noreset">취소</button></div>`:`<button class="btn" data-act="askreset">처음부터 다시 하기</button>`}</section>`;
+};
+function restoreSheet(){ sheet(`<h2>복구 코드 입력</h2><p>예전 기기의 설정 화면에 있던 20자리 코드다.${S.hero?' 지금 이 기기의 전사와 골드는 그 기록으로 바뀐다.':''}</p><input id="rsIn" maxlength="28" placeholder="ABCD-EFGH-…" autocomplete="off" autocapitalize="characters" aria-label="복구 코드"><button class="btn primary" id="rsGo">되찾기</button><p class="note" id="rsMsg" role="status"></p><button class="linkbtn" data-x="1">닫기</button>`,(e,ov)=>{ if(e.target.id!=='rsGo') return; const m=ov.querySelector('#rsMsg'), v=ov.querySelector('#rsIn').value.toUpperCase().replace(/[^A-Z0-9]/g,''); if(v.length!==20){ m.textContent='20자리를 모두 적어라.'; return; } e.target.disabled=true; m.textContent='찾는 중…';
+    DuelOnline.restore(v).then(ok=>{ if(ok){ ov.remove(); ui.notice='기록을 되찾았다.'; ui.tab='stat'; view=S.hero?'card':'home'; render(); } else { m.textContent='그런 코드는 없다. 다시 확인해라.'; e.target.disabled=false; } }).catch(er=>{ console.error(er); m.textContent='서버에 연결하지 못했다. 잠시 뒤 다시 시도해라.'; e.target.disabled=false; }); }); }
+
+cardView=function(){
+  const t=ui.tab||'stat';
+  if(t==='shop') return topbar()+(S.hero?shopHtml():(ui.scat==='gold'?`<section class="card panel shop2"><h2>골드</h2>${goldShop()}</section>`:`<p class="note center">물건을 걸칠 몸이 없다. 먼저 태어나라.</p><button class="btn primary" data-act="x-nav" data-n="duel">태어나러 간다</button>`));
+  if(t==='me'||t==='record') return topbar()+meView();
+  if(t==='set') return topbar()+settingsHtml();
+  return S.hero?duelHome():homeView();
+};
+views.card=views.home=()=>cardView();
+
+/* ---------- 명예의 전당 ---------- */
+rankView=function(){
+  const valh=ui.realm==='valh', all=ui.season===1&&FT.season1?(ui.board1||[]):boardList();
+  const list=all.filter(e=>FT.valhalla?(valh?!e.alive:e.alive):valh?!e.alive:e.alive).slice(0,30), myId=S.hero&&S.hero.id;
+  const tabs=`<div class="subt"><button class="${valh?'':'on'}" data-act="realm" data-r="live">살아있는 전사</button><button class="${valh?'on':''}" data-act="realm" data-r="valh">쓰러진 전설</button></div>`;
+  const rows=list.map((e,i)=>`<button class="rrow${e.id===myId?' me':''}${i<3?' t'+(i+1):''}" data-act="detail" data-id="${e.id}"><span class="rk">${i+1}</span><span class="pt">${e3(e,'thumb',{dead:!e.alive})}</span><span class="rf">${e.flag?flagSvg(e.flag,'flgrow'):'<i class="noflag"></i>'}</span><span class="rn"><b class="${winCls(e.kills)}">${esc(e.name)}</b><em>${esc(e.nick||'')}${e.id===myId?' · 나':''}</em></span><span class="rkl"><b>${e.kills}</b>킬</span></button>`).join('');
+  return topbar()+`<div class="sec"><h2>명예의 전당</h2><span>전사를 누르면 결투장을 던질 수 있다</span></div>`+tabs+`<section class="rank5">${rows||`<p class="note center">${ui.boardErr?'명부를 불러오지 못했다. 인터넷을 확인해라.':ui.board?'아직 아무도 없다.':'명부를 펼치는 중…'}</p>`}</section>`;
+};
+views.rank=()=>rankView();
+
+/* ---------- 결투장 보내기 / 받기 ---------- */
+views.invite=inviteView=function(){
+  const h=S.hero; if(!h) return homeView(); const L=ui.letter||'';
+  return topbar()+`<section class="duelcard">${e3(h,'bust',{static:true})}<div class="cap"><h1 class="${winCls(h.wins)}">${flg(h)}${esc(h.name)}</h1><p>${fmtH(h.cm)} · ${h.wins}킬</p><p class="q" id="lq">${L?esc(L):'한마디를 적거나 골라라'}</p></div></section>`+
+    `<div class="lets">${LETTERS.map((t,i)=>`<button data-act="x-let" data-i="${i}" class="${L===t?'on':''}">${t}</button>`).join('')}</div>`+
+    `<label class="sr" for="letter">친구에게 할 말</label><textarea id="letter" maxlength="200" rows="2" placeholder="직접 쓰기 (200자까지)">${esc(L)}</textarea>`+
+    `<button class="cta kk" data-act="x-send" data-s="kakao"><b>카카오톡으로 보내기</b><span>친구를 고르면 결투장 카드가 간다</span></button>`+
+    `<div class="two">${navigator.share?'<button class="btn" data-act="x-send" data-s="share">다른 앱으로</button>':''}<button class="btn"${navigator.share?'':' style="grid-column:1/3"'} data-act="copycode">링크 복사</button></div>`+
+    `<div class="note center" id="sendmsg" role="status">${esc(ui.msg||'먼저 받는 한 사람과 싸운다.')}</div><textarea id="codeshow" rows="3" readonly style="display:none" aria-label="결투 링크"></textarea>`+
+    `<button class="linkbtn" data-act="back">돌아가기</button>`;
+};
+function cmpHtml(a,b){ const L=[['키',fmtH(a.cm),fmtH(b.cm),a.cm,b.cm],['체력',a.maxhp,b.maxhp],['근력',a.st.str,b.st.str],['속도',a.st.spd,b.st.spd],['맷집',a.st.def+outfitDef(a),b.st.def+outfitDef(b)],['무기',a.weapon?a.weapon.name:'맨주먹',b.weapon?b.weapon.name:'맨주먹',a.weapon?a.weapon.atk:0,b.weapon?b.weapon.atk:0]];
+  return `<section class="card cmp"><div><b>${esc(a.name)}</b><span>대</span><b>${esc(b.name)}</b></div>${L.map(([n,x,y,p,q])=>{ p=p??x; q=q??y; return `<div><b class="${p>q?'hi':''}">${x}</b><span>${n}</span><b class="${q>p?'hi':''}">${y}</b></div>`; }).join('')}</section>`; }
+views.incoming=incomingView=function(){
+  const f=ui.incoming; if(!f) return cardView();
+  return `<header class="top"><span class="brand">피의 결투</span></header><section class="duelcard">${e3(f,'bust')}<div class="cap"><h1 class="${winCls(f.wins)}">${flg(f)}${esc(f.name)}</h1><p>${esc(f.nick)} · ${fmtH(f.cm)} · ${f.wins}킬</p>${f.letter?`<p class="q">${esc(f.letter).replace(/\n/g,'<br>')}</p>`:`<p class="q">너에게 결투를 신청한다.</p>`}</div></section>`+
+    (S.hero?cmpHtml(S.hero,f)+(S.pendingDuel?`<p class="note center">여기서 죽으면 보내 둔 결투장은 자동으로 거둬진다.</p>`:'')+`<button class="cta" data-act="acceptin"><b>덤벼라</b><span>지면 ${esc(josa(S.hero.name,'은','는'))} 죽는다. 산 물건은 남는다</span></button>`
+      :`<button class="cta" data-act="roll"><b>전사로 태어나 맞선다</b><span>설치도 가입도 없이 바로 시작</span></button>`)+
+    `<div class="note center" id="sendmsg" role="status">${esc(ui.msg||'')}</div><button class="linkbtn" data-act="declinein">꽁무니를 뺀다</button>`;
+};
+views.detail=detailView;
+
+/* ---------- 탄생 ---------- */
+function birthHtml(h,shown){ return `<section class="br3${shown?' shown':''}" id="br3">${V5?e3(h,'birth'):`<div class="e3d ready old2d">${drawChar(h,false,360)}</div>`}<div class="flash"></div>${shown?birthInfo(h):`<div class="fate" id="fate" aria-live="polite"><small>신들이 뼈를 던진다</small></div><button class="linkbtn" data-act="skiproll">바로 본다</button>`}</section>`; }
+function birthInfo(h){ return `<div class="info"><h1>${flg(h)}${esc(h.name)}</h1><p>${esc(h.nick)} · ${fmtH(h.cm)} · ${fmtKg(h.kg)}</p>${h.tags&&h.tags.length?`<div class="tags">${h.tags.slice(0,6).map(t=>`<span class="tag${t[1]?' rare':''}">${t[0]}</span>`).join('')}</div>`:'<br>'}<button class="cta" data-act="bornok"><b>${ui.incoming?`${esc(ui.incoming.name)}에게 간다`:'세상에 나간다'}</b></button></div>`; }
+views.rolling=()=>birthHtml(ui.rollFin,false); views.born=bornView=()=>S.hero?birthHtml(S.hero,true):homeView();
+roll=function(){
+  if(ui.rolling) return; ui.rolling=true; ui.tab='stat';
+  if(!S.flag&&/^ko/i.test(navigator.language||'')) S.flag='🇰🇷'; // 전사 화면에서 바꿀 수 있음
+  const h=newHero(); h.flag=S.flag||''; if(h.g.cm) h.cm=h.g.cm; ui.rollFin=h; view='rolling';
+  let started=false; const go=()=>{ if(started||!ui.rolling) return; started=true;
+    const rare=(h.tags||[]).filter(t=>t[1]).map(t=>[t[0],1]), F=[['키',fmtH(h.cm),h.cm>=230||h.cm<120],['몸무게',fmtKg(h.kg),h.kg>=160],...rare.slice(0,2).map(t=>['타고난 것',t[0],1]),['이름',h.name,0]]; let i=0;
+    const nx=()=>{ if(!ui.rolling) return; const el=$('#fate'); if(!el) return; if(i>=F.length){ doneRoll(); return; } const f=F[i++]; el.innerHTML=`<small>${f[0]}</small><b class="${f[2]?'rare':''}">${esc(f[1])}</b>`; SND.play('drum',f[2]?1:.7); vib(f[2]?60:20); ui.rollT=setTimeout(nx,f[0]==='이름'?1100:f[2]?1050:820); }; ui.rollT=setTimeout(nx,450); };
+  ui.onBirth=go; render(); try{ window.scrollTo(0,0); }catch(e){} setTimeout(go,V5?9000:300); // 그림이 늦어도 멈추지 않음
+};
+doneRoll=function(){
+  if(!ui.rolling) return; clearTimeout(ui.rollT); S.hero=ui.rollFin; ui.rollFin=null; ui.rolling=false; ui.onBirth=null; view='born'; sync(S.hero,true); saveState(); SND.play('heavy'); SND.play('horn'); vib([40,40,140]);
+  const b=$('#br3'); if(!b){ render(); return; } const f=$('#fate'), sk=b.querySelector('.linkbtn'); if(f) f.remove(); if(sk) sk.remove(); b.classList.add('shown'); b.insertAdjacentHTML('beforeend',birthInfo(S.hero));
+};
+
+/* ---------- 결투 ---------- */
+const old={battleView,play,skip,finish,mercyDecide,setHp,pop};
+views.battle=battleView=function(){
+  if(!V5) return old.battleView(); const r=ui.rep;
+  const side=(id,h)=>`<div class="${id==='A'?'l':'r'}"><div class="nm">${esc(h.name)}</div><div class="hpbar"><u id="hu${id}"></u><i id="hp${id}"></i></div><div class="stbar"><i id="st${id}" style="width:100%"></i></div><small id="hp${id}v"></small></div>`;
+  return `<section class="fs" id="stage"><canvas class="st5" id="st5"></canvas><div class="wxflash" id="wxflash"></div><div class="fxl" id="fx"></div><header class="fh">${side('A',r.me)}<div class="vs">대</div>${side('B',r.foe)}</header><div class="fcap" id="fcap" aria-live="polite"></div><div class="fbtn" id="fbtn"><button data-act="x-spd" class="${S.fast?'on':''}" aria-pressed="${!!S.fast}">2배속</button><button data-act="skip">바로 끝장내기</button></div>
+    <div class="fload" id="fload"><div class="vsn"><span>${esc(r.me.name)}</span><i>대</i><span>${esc(r.foe.name)}</span></div><div class="lbar"><i></i></div><p>${esc(r.label||pick(FIGHT_LINES))}</p></div></section><div class="after" id="after"></div>`;
+};
+setHp=function(a,b){ if(!V5) return old.setHp(a,b); const r=ui.rep; [['A',a,r.me.maxhp],['B',b,r.foe.maxhp]].forEach(([id,v,m])=>{ const i=$('#hp'+id), u=$('#hu'+id), t=$('#hp'+id+'v'); if(!i||v==null) return; const w=Math.max(0,Math.min(100,v/m*100)); i.style.width=u.style.width=w+'%'; i.classList.toggle('low',v/m<.3); t.textContent=`${Math.max(0,Math.round(v))} / ${m}`; }); };
+pop=function(text,id,cls,dy){ if(!V5||!ui.b5) return V5?null:old.pop(text,id,cls,dy); const fx=$('#fx'); if(!fx||!text) return; const p=ui.b5.project(id==='A'?ui.b5.A:ui.b5.B), W=fx.clientWidth, H=fx.clientHeight, d=document.createElement('div'); d.className=cls; d.textContent=text; fx.appendChild(d);
+  const w=d.offsetWidth, x=Math.max(8,Math.min(W-w-8,p.x-w/2+RI(-14,14))), y=Math.max(92,Math.min(H-150,p.y-26-(dy||0)*1.5)); d.style.left=x+'px'; d.style.top=y+'px'; d.style.setProperty('--r',RI(-7,7)+'deg'); setTimeout(()=>d.remove(),1300); };
+function cap(e){ const c=$('#fcap'); if(c) c.innerHTML=`<p class="${esc(e.kind)}">${esc(e.text||'')}</p>`; }
+function impact5(e){ // 주먹이 닿는 순간
+  if(e.hpA!=null) setHp(e.hpA,e.hpB); if(e.sA!=null) setSt(e.sA,e.sB);
+  const t=e.target||e.by, big=e.kind==='crit'||e.kind==='kill', at=['charge','sand','stone'].includes(e.kind)&&!e.hit?e.by:t;
+  if(e.word&&at&&!['info','weather'].includes(e.kind)) pop(ui.b5&&ui.b5.o.mercy&&e.kind==='kill'?pick(['살려다오…!','제발…!','자비를…!']):e.word,at,'word');
+  if(e.part&&e.kind==='crit') pop(e.part+' 강타!',t,'word part',-14); if(e.brk) pop((e.brk.t==='arm'?'팔':'다리')+' 골절!',t,'word part',-34);
+  if(e.dmg&&t) pop('-'+e.dmg,t,'dmgn',26); if(e.self) pop('-'+e.self,e.by,'dmgn',26);
+  if(big||e.brk) vib(e.kind==='kill'?[60,40,160]:55); else if(e.dmg) vib(14);
+}
+const fightLook=h=>Object.assign({},h,{g:Object.assign({},h.g,{expr:['snarl','grin','gape'].includes(h.g.expr)?h.g.expr:'angry'})});
+play=async function(){
+  if(!V5) return old.play(); const r=ui.rep, t0=performance.now(); ui.playing=r; ui.done5=false; shown=0; SND.stopDrums(); setHp(r.hp0||r.me.maxhp,r.hpB0||r.foe.maxhp);
+  BDE.studio.free(); const we=r.log.find(x=>x.kind==='weather'), w=we?we.w:'clear';
+  const loser=r.draw||r.fled?null:r.win?'B':'A', mercy=loser&&(r.mercy==='ask'||r.mercy==='spared'?'B':r.sparedMe||r.fate?'A':false);
+  let B; try{ B=new BDE.Battle($('#st5'),{me:fightLook(r.me),foe:fightLook(r.foe),visA:vis5(r.me),visB:vis5(r.foe),weather:w,mercy,q:S.gfx.q||'mid'}); ui.b5=B; await Promise.race([B.init(),new Promise((_,j)=>setTimeout(()=>j(new Error('느림')),60000))]); if(!B.ok) return; }
+  catch(e){ console.error('새 결투장 실패, 옛 화면으로',e); if(ui.b5!==B||ui.rep!==r) return; try{ B&&B.dispose(); }catch(_){} ui.b5=null; ui.playing=null; V5=false; document.body.classList.remove('v5'); render(); return; }
+  await new Promise(q=>setTimeout(q,Math.max(0,1300-(performance.now()-t0)))); if(ui.b5!==B) return;
+  const L=$('#fload'); if(L){ L.classList.add('out'); setTimeout(()=>L.remove(),600); }
+  B.rate=S.fast?2.1:1.05; B.start(); SND.play('horn'); SND.drums(); B.intro(2.4); if(ui.skipQ){ ui.skipQ=false; skip(); return; }
+  const step=()=>{ if(ui.b5!==B||ui.done5) return; if(shown>=r.log.length){ B.after(.7,finish); return; } const e=r.log[shown++]; cap(e); if(e.kind==='bolt'||(e.kind==='kill'&&!e.by&&/벼락/.test(e.text||''))) flash5(); let d=1; try{ d=B.event(e,()=>impact5(e)); }catch(er){ console.error(er); impact5(e); } B.after(Math.max(d,.5)+.12,step); };
+  B.after(1.15,step);
+};
+function flash5(){ const f=$('#wxflash'); if(f){ f.classList.remove('on'); void f.offsetWidth; f.classList.add('on'); } }
+skip=function(){
+  if(!V5) return old.skip(); const B=ui.b5, r=ui.rep; if(!B||!B.ok||!B.run){ ui.skipQ=true; return; } if(ui.done5) return;
+  let k=r.log.length-1; while(k>0&&!['kill','flee','peace'].includes(r.log[k].kind)) k--; if(shown>k) return; const rest=r.log.slice(shown,k); shown=r.log.length; const L=$('#fload'); if(L) L.remove();
+  B.cut(rest); const p=[...r.log].slice(0,k).reverse().find(x=>x.hpA!=null); if(p) setHp(p.hpA,p.hpB); const e=r.log[k]; B.after(.25,()=>{ cap(e); const d=B.event(e,()=>impact5(e)); B.after(Math.max(d,.8)+.5,finish); }); const b=$('#fbtn'); if(b) b.innerHTML='';
+};
+mercyDecide=function(spare,r){
+  r=r||ui.rep; if(!V5) return old.mercyDecide(spare,r); if(!r||r.mercy!=='ask') return; clearInterval(ui.mercyT);
+  r.mercy=spare?'spared':'killed'; const me=S.hero&&S.hero.id===r.me.id?S.hero:null;
+  if(spare){ r.ransom=r.war?RI(20,50):RI(3,12); S.gold=(S.gold||0)+r.ransom; S.mercies=(S.mercies||0)+1; if(me&&S.mercies>=5&&me.tags&&!me.tags.some(t=>t[0]==='자비로운 자')) me.tags.push(['자비로운 자',0]); }
+  else if(me) r.plunder=plunderHelm(me,r.foe);
+  if(me) sync(me,true); if(r.duelId&&window.DuelOnline&&DuelOnline.mercy) DuelOnline.mercy(r.duelId,spare); saveState();
+  const B=ui.b5; if(view!=='battle'||ui.rep!==r||!B) return; const a=$('#after'); if(a) a.innerHTML=''; try{ window.scrollTo({top:0,behavior:'smooth'}); }catch(_){}
+  B.mercy(spare,()=>{ pop(spare?'살았다…!':pick(['서걱','콰직','끝이다']),'B','word'); vib(spare?20:[60,40,200]); B.after(spare?1.2:1.6,()=>finish()); });
+};
+finish=function(){
+  const r=ui.rep, after=$('#after'); if(!after) return; if(!V5||!ui.b5||r.war) return old.finish(); const B=ui.b5;
+  if(S.pendingReplay){ S.pendingReplay=null; saveState(); } SND.stopDrums(); ui.done5=true; const fb=$('#fbtn'); if(fb) fb.innerHTML='';
+  const log=`<details class="blog"><summary>싸움 기록 다시 읽기</summary><div class="log">${r.log.map(e=>`<p class="${esc(e.kind)}">${esc(e.text||'')}</p>`).join('')}</div></details>`;
+  const lift=v=>{ const st=$('#stage'); if(st) st.classList.add('done'); const l0=B.lift||0; B.tween(1,k=>{ B.lift=l0+(v-l0)*k*k*(3-2*k); B.lowT=.5; }); };
+  const put=h=>{ lift(.115); after.innerHTML=h; if(!document.querySelector('.blog')) after.insertAdjacentHTML('afterend',log); };
+  const V=(c,b,s)=>`<div class="verdict ${c}"><b>${b}</b><span>${s}</span></div>`;
+  if(r.fate){ // 졌다: 상대가 목숨을 정할 때까지 무릎 꿇고 기다린다
+    lift(.09);
+    after.innerHTML=`<div class="verdict mercyq"><b>${esc(josa(r.foe.name,'이','가'))} 너의 목숨을 저울질하고 있다</b><span>살려줄지, 벨지는 이긴 자가 정한다. 길어도 3분이면 끝난다.</span></div><div class="lbar wide"><i></i></div>`; const id=r.fate;
+    DuelOnline.fate(id).then(sp=>{ r.fate=null; r.sparedMe=sp?1:0; if(ui.rep!==r||view!=='battle'||!ui.b5) return; after.innerHTML=''; ui.b5.mercy(sp,()=>{ vib(sp?30:[60,40,240]); pop(sp?'살았다…!':pick(['서걱','콰직']),'A','word'); if(ui.b5) ui.b5.after(1.5,()=>finish()); }); }).catch(e=>{ console.error(e); after.innerHTML=`<p class="note center">서버에 연결하지 못했다. 다시 열면 결과가 나온다.</p><button class="btn" data-act="back">돌아간다</button>`; }); return; }
+  if(r.win&&r.mercy==='ask'&&r.at&&Date.now()-r.at>170000){ mercyDecide(false,r); return; } // 너무 늦으면 정할 수 없다
+  if(r.win&&r.mercy==='ask'){ lift(.09); mercyAsk(r,after); return; }
+  if(!r.draw&&!(B.A.beg||B.B.beg)) B.win(r.win?'A':'B');
+  if(!r.win&&r.sparedMe&&B.A.beg) B.mercy(true);
+  const foe=esc(r.foe.name), again=r.foeUid?`<button class="btn primary" data-act="x-rematch" data-uid="${esc(r.foeUid)}">${r.win?'한판 더 신청한다':'다시 덤빈다'}</button>`:'';
+  const share=r.practice?'':`<button class="btn" data-act="x-brag">결과 자랑하기</button>`;
+  if(r.practice){ put(V(r.draw?'draw':r.win?'win':'lose',r.draw?'무승부':r.win?'연습에서 이겼다':r.fled==='A'?'연습에서 도망쳤다':'연습에서 졌다','연습이라 아무도 죽지 않는다. 진짜 피는 친구와 봐라.')+`<button class="cta" data-act="invite"${S.pendingDuel?' hidden':''}><b>친구에게 결투장 던지기</b></button><div class="two"><button class="btn" data-act="accept">다시 연습</button><button class="btn" data-act="back">돌아간다</button></div>`); return; }
+  if(r.draw){ put(V('draw','무승부',(r.log.find(e=>e.kind==='peace')||{}).broken?'둘 다 뼈가 부러져 절뚝이며 떠났다. 다음엔 끝장을 보자.':'칼을 거뒀다. 오늘은 아무도 죽지 않았다.')+again+`<div class="two">${share}<button class="btn" data-act="back">돌아간다</button></div>`); return; }
+  if(!r.win&&r.sparedMe){ put(V('honor','목숨을 건졌다',`${esc(josa(r.foe.name,'이','가'))} 칼끝을 목에 댔다가 거뒀다. "다음엔 없다."`)+again+`<div class="two">${share}<button class="btn" data-act="back">돌아간다</button></div>`); return; }
+  let h='';
+  if(r.win){
+    const g=r.gain||{}, nmOf=k=>(SGROUPS.flatMap(x=>x[1]).find(x=>x[0]===k)||[])[1]||k, k=g.learn, top=Object.entries(g).filter(([q,v])=>Number.isFinite(v)&&!['bulk','streak'].includes(q)&&SKEYS.includes(q)).sort((a,b)=>b[1]-a[1]).slice(0,4).map(([q,v])=>`${nmOf(q)} +${v}`);
+    h+=V('win',r.fled?`${foe}, 꽁무니를 뺐다`:r.vline||(r.vline=pick(WIN_LINES)),`${r.wins}킬${k?` · ${g[k]>0?`놈에게서 ${nmOf(k)} +${g[k]}`:`놈에게 배울 건 없었다`}`:top.length?' · '+top.join(' · '):''}${r.gold?` · <b class="gold">+${fmtG(r.gold)}</b>`:''}`);
+    if(r.mercy==='spared') h+=V('mercy','목숨은 살려줬다',`${foe}, 이마를 찧으며 기어서 도망쳤다.${r.ransom?` 몸값 +${r.ransom} 골드`:''}`);
+    if(g.honor) h+=V('honor','이름을 되찾았다',`겁쟁이의 오명을 피로 씻었다. 다시 ${esc(g.honor)}(이)라 불린다.`);
+    if(r.plunder){ const it=gearOf(r.plunder.slot,r.plunder.id); if(it) h+=`<div class="plunder">${itemIcon(it)}<div><b>놈의 투구를 빼앗았다</b><span><i class="tierb" style="background:${TIER_C(it.tier)}">${it.tier}</i>${esc(it.name)} · ${r.plunder.worn?'바로 썼다':'창고에 넣었다'}</span></div></div>`; }
+    h+=again+`<div class="two">${share}<button class="btn" data-act="back">돌아간다</button></div>`;
+  } else if(r.fled==='A') h+=V('lose','도망쳤다. 살긴 살았다.',"이제부터 너의 이름은 '비겁한 겁쟁이'다. 이겨서 이름을 되찾아라.")+again+`<div class="two">${share}<button class="btn" data-act="back">돌아간다</button></div>`;
+  else { if(r.foeUid) ui.revenge={uid:r.foeUid,name:r.foe.name};
+    h+=V('lose','전사했다',`${esc(r.me.name)}, ${r.me.wins}킬을 남기고 쓰러졌다. 산 무기와 옷, 골드는 그대로 남아 있다.`)+`<button class="cta" data-act="roll"><b>${r.foeUid?'다시 태어나 복수한다':'다시 태어난다'}</b></button><div class="two">${share}<button class="btn" data-act="back">돌아간다</button></div>`; }
+  put(h);
+  if(r.win&&r.gain&&r.gain.loot&&!r.gachaShown){ r.gachaShown=1; setTimeout(()=>{ if(ui.rep===r) gacha(r.gain.loot); },900); }
+};
+function brag(){ const r=ui.rep; if(!r) return; const t=r.draw?`${r.me.name}, ${josa(r.foe.name,'과','와')} 끝장을 못 봤다`:r.win?`${josa(r.me.name,'이','가')} ${josa(r.foe.name,'을','를')} ${r.fled?'쫓아냈다':r.mercy==='spared'?'무릎 꿇리고 살려줬다':'쓰러뜨렸다'}`:`${josa(r.me.name,'이','가')} ${r.foe.name}에게 졌다. 복수할 자를 찾는다`; const url=baseUrl(), text=`⚔ 피의 결투\n${t}`;
+  if(navigator.share) navigator.share({title:'피의 결투',text,url}).catch(()=>{}); else { const b=document.querySelector('[data-act="x-brag"]'); try{ navigator.clipboard.writeText(text+'\n'+url).then(()=>{ if(b) b.textContent='복사했다. 붙여넣어라'; }); }catch(e){} } }
+
+/* ---------- 누르기 ---------- */
+document.addEventListener('pointerdown',()=>SND.unlock(),{capture:true});
+app.addEventListener('click',e=>{ // 숨긴 기능은 어떤 길로도 열리지 않게
+  const b=e.target.closest&&e.target.closest('[data-act]'); if(!b) return; const a=b.dataset.act;
+  if((['war','warSkip','warGen'].includes(a)&&!FT.war)||(['valhalla','altar'].includes(a)&&!FT.valhalla)||(['revive','revask','revno'].includes(a)&&!FT.revive)||(a==='season'&&!FT.season1)){ e.stopImmediatePropagation(); return; }
+  SND.play('tap');
+  if(a==='roll'){ e.stopImmediatePropagation(); if(ui.rolling||(S.pendingDuel&&S.hero)) return; if(ui.incoming||S.yard.length||document.querySelector('.fs')) roll(); else warpIn(roll); }
+  if(a==='reset'){ e.stopImmediatePropagation(); if(S.pendingDuel) return; const k={}; ['gold','owned','renameT','redeemed','gfx','sound','vibe','fast','saveCode','saveRev','saveAt','rivals','noInvite','blocked'].forEach(x=>{ if(S[x]!==undefined) k[x]=S[x]; }); S=Object.assign({hero:null,yard:[],fights:0,board:[],seeded:true,flag:'',duels:[],handledDuels:[],hist:[],rivals:{}},k); ui.confirmReset=false; ui.tab='stat'; ui.revenge=null; view='home'; saveState(); render(); }
+  if(a==='bornok'){ e.stopImmediatePropagation(); if(FT.nation&&!S.flag){ view='nation'; } else view=ui.incoming?'incoming':'card'; ui.tab='stat'; render(); window.scrollTo(0,0); }
+  if(['buy','wear','scat','equipyes','strip','tab'].includes(a)) ui.tryOn=null;
+  if(a==='scat'||a==='tab') ui.msg=''; if(a==='tab') view=S.hero?'card':'home';
+},true);
+app.addEventListener('input',e=>{ if(e.target.id==='letter'){ const q=$('#lq'); if(q) q.textContent=e.target.value||'한마디를 적거나 골라라'; } });
+app.addEventListener('click',e=>{
+  const b=e.target.closest('[data-act]'); if(!b||!b.dataset.act.startsWith('x-')) return; const a=b.dataset.act.slice(2), d=b.dataset;
+  if(a==='nav'){ ui.msg=''; ui.tryOn=null; ui.askEquip=null; ui.confirmReset=false; if(d.n==='rank'){ view='rank'; ui.season=2; } else { view=S.hero?'card':'home'; ui.tab={duel:'stat',me:'me',shop:'shop'}[d.n]; if(d.n==='shop'&&ui.scat==='gold') ui.scat='weapon'; } render(); window.scrollTo(0,0); if(d.n==='rank'&&window.DuelOnline) DuelOnline.loadBoard(2); }
+  else if(a==='gold'){ view=S.hero?'card':'home'; ui.tab='shop'; ui.scat='gold'; ui.msg=''; render(); window.scrollTo(0,0); }
+  else if(a==='try'){ if(d.k==='w'){ const w=WEAPONS[+d.i]; ui.tryOn={k:'w',i:+d.i,name:w.name}; } else { const c=CLOTHES[+d.i]; ui.tryOn={k:'c',i:+d.i,name:c.name}; } const y=scrollY; render(); window.scrollTo(0,Math.min(y,140)); }
+  else if(a==='untry'){ ui.tryOn=null; render(); }
+  else if(a==='buy') buySheet(d.p);
+  else if(a==='allriv'){ ui.allRiv=true; render(); }
+  else if(a==='rematch'){ if(!S.hero){ const r=S.rivals[d.uid]||{}; ui.revenge={uid:d.uid,name:r.name||'그 자'}; roll(); return; } const r=S.rivals[d.uid]||ui.revenge||{}; ui.revenge=null; ui.tab='stat'; b.disabled=true; view='card'; DuelOnline.sendTo({uid:d.uid,name:r.name||'상대'}); }
+  else if(a==='let'){ ui.letter=LETTERS[+d.i]; const y=scrollY; render(); window.scrollTo(0,y); }
+  else if(a==='send'){ const t=$('#letter'); if(t) ui.letter=t.value.slice(0,200); const m=$('#sendmsg'); if(m) m.textContent='결투장을 쓰는 중…'; DuelOnline.send(d.s==='kakao'?'kakao':'share'); }
+  else if(a==='spd'){ S.fast=!S.fast; saveState(); b.classList.toggle('on',S.fast); b.setAttribute('aria-pressed',S.fast); if(ui.b5) ui.b5.rate=S.fast?2.1:1.05; }
+  else if(a==='brag') brag();
+  else if(a==='snd'){ S.sound=d.v==='true'; SND.set(S.sound); saveState(); render(); if(S.sound) SND.play('drum'); }
+  else if(a==='vib'){ S.vibe=d.v==='true'; saveState(); render(); vib(40); }
+  else if(a==='q'){ S.gfx.q=d.v; saveState(); render(); }
+  else if(a==='inv'){ if(window.DuelOnline) DuelOnline.setNoInvite(d.v!=='true'); }
+  else if(a==='mkcode'){ b.disabled=true; b.textContent='만드는 중…'; DuelOnline.makeSave().then(()=>render()).catch(er=>{ console.error(er); ui.saveMsg='만들지 못했다. 인터넷을 확인하고 다시 눌러라.'; render(); }); }
+  else if(a==='copycode'){ const c=$('#bcode').textContent; const ok=()=>{ b.textContent='복사했다. 안전한 곳에 붙여넣어라'; }; try{ navigator.clipboard.writeText('피의 결투 복구 코드 '+c).then(ok,()=>{}); }catch(er){} }
+  else if(a==='restore') restoreSheet();
+});
+if(ui.incoming) ui.tab='stat';
+document.addEventListener('visibilitychange',()=>{ if(document.hidden) SND.stopDrums(); });
+render();
+if(V5) setTimeout(()=>BDE.load().catch(e=>console.warn('전사 자료 미리 받기 실패',e)),300);

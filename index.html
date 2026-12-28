@@ -594,17 +594,20 @@ body{background-image:radial-gradient(ellipse 70% 36% at 50% -6%,rgba(105,69,43,
 @media(prefers-reduced-motion:reduce){.btn{transition:none}}
 @supports not (height:100dvh){ body.bview .stage{height:clamp(210px,calc(100vh - 420px),430px)} body.bview .log{height:clamp(84px,14vh,150px)} }
 </style>
+<link rel="stylesheet" href="./ui.css?v=12281600">
 </head>
 <body>
 
-<main id="app"></main>
+<main id="app"><section style="min-height:80vh;display:grid;place-content:center;text-align:center;font-family:var(--serif)"><b style="font-size:38px;letter-spacing:.06em">피의 결투</b><span style="color:#a09584;margin-top:10px">전장을 여는 중…</span></section></main>
 
 <script src="https://www.gstatic.com/firebasejs/12.19.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/12.19.0/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore-compat.js"></script>
 <script src="./firebase-config.js"></script>
 <script src="./support-config.js?v=10231530"></script>
+<script src="./game-config.js?v=12281600"></script>
 <script src="./scenes.js?v=10231610"></script>
+<script src="./engine.js?v=12281600"></script>
 <script>
 //ENGINE-START
 const RI=(a,b)=>Math.floor(Math.random()*(b-a+1))+a;
@@ -1251,7 +1254,7 @@ function tankShape(W,u){
   return o;
 }
 function weaponIcon(kind){
-  if(kind==='vaxe') return `<img src="img/viking-axe.jpg" alt="바이킹 도끼" style="width:100%;max-width:90px;height:auto;display:block;margin:0 auto">`;
+  if(kind==='vaxe') return `<img src="img/viking-axe.webp" alt="바이킹 도끼" style="width:100%;max-width:90px;height:auto;display:block;margin:0 auto">`;
   if(kind==='tank') return `<svg viewBox="-60 -50 120 60" aria-hidden="true">${tankShape(110,'i')}</svg>`;
   return `<svg viewBox="-26 -76 52 90" aria-hidden="true"><g transform="rotate(14)">${weaponShape(kind)}</g></svg>`;
 }
@@ -3061,7 +3064,7 @@ function recordHtml(){
   return o+`<section class="yard"><h2>전사들의 묘지</h2>`+S.yard.map((y,i)=>
     `<div class="stone"><div>${fig3d({g:y.g,name:y.name,weapon:null,outfit:y.outfit},true,Math.round(hfrac(y.cm||175)*110),'static')}</div><div><b>${S.yard.length-i}대 · ${esc(y.name)}</b><span>${y.wins}킬 · ${esc(y.cause)}</span>${ui.isAdmin?(ui.revConf===i?`<span class="revq">${S.hero?`지금 전사 ${esc(S.hero.name)}는 사라진다. `:''}정말 되살릴까? <button class="linkbtn" data-act="revive" data-i="${i}">되살린다</button><button class="linkbtn" data-act="revno">그만</button></span>`:`<button class="linkbtn" data-act="revask" data-i="${i}">운영자 · 되살리기</button>`):''}</div></div>`).join('')+`</section>`;
 }
-function couponTxt(c){ return `${c.gold?fmtG(c.gold):''}${c.gold&&c.rename?' + ':''}${c.rename?'이름변경 쿠폰 1장':''}`; }
+function couponTxt(c){ return `${c.gold?fmtG(c.gold):''}${c.gold&&c.rename?' + ':''}${c.rename?`이름변경 쿠폰 ${c.rename===true?1:c.rename}장`:''}`; }
 function couponList(){ const l=ui.coupons||[]; if(!l.length) return '';
   return `<div class="coupons"><b>받은 쿠폰 ${l.length}장</b>${l.map(c=>`<div class="cprow"><span><b>${couponTxt(c)}</b><em>${c.gift?'오딘이 내린 하사품':'바친 공물의 보답'}${c.note?' · "'+esc(c.note)+'"':''}</em></span><button class="btn primary small" data-act="useCoupon" data-code="${esc(c.id)}">사용하기</button></div>`).join('')}</div>`; }
 function settingsHtml(){
@@ -4045,7 +4048,8 @@ app.addEventListener('click',e=>{
 });
 try{ const m=/[#&]duel=([A-Za-z0-9_-]+)/.exec(location.hash); if(m){ const f=unpackDuel(m[1]); if(f){ ui.incoming=f; view='incoming'; } } }catch(_){}
 /* ---- 3D 연결 ---- */
-const USE3D=(()=>{ try{ return g3init(); }catch(e){ return false; } })();
+// 새 엔진(engine.js)을 쓸 수 있으면 옛 3D는 켜지 않는다. 새 엔진이 안 되는 기기만 옛 화면으로
+const USE3D=(()=>{ try{ return window.BDE&&BDE.ok?false:g3init(); }catch(e){ return false; } })();
 if(USE3D) document.body.classList.add('has3d');
 const V3P=new Map(); let V3ID=0;
 function fig3d(h,dead,px,mode){
@@ -4469,6 +4473,7 @@ function shout3(start,now){ // 누르면 소리 지르는 동작
 }
 const JK=['a0','a1','l0','l1','e0','e1','k0','k1'];
 function animTick(now){
+  if(window.BDE) BDE.tick(now);
   document.querySelectorAll('.fighter, .keeper').forEach(f=>{
     const A=f.classList.contains('keeper')?keeperAngles(f,now):fighterAngles(f,now);
     f.querySelectorAll('g.limb, g.limb2').forEach(g=>{
@@ -4482,8 +4487,8 @@ function animTick(now){
   requestAnimationFrame(animTick);
 }
 requestAnimationFrame(animTick);
-render();
 </script>
-<script src="./online.js?v=10221039"></script>
+<script src="./ui.js?v=12281600"></script>
+<script src="./online.js?v=12281600"></script>
 </body>
 </html>

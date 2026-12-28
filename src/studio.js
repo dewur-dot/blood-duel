@@ -1,0 +1,30 @@
+// 전사 초상화·전신 그림: 화면에 보이지 않는 그림판 하나로 그려서 각 캔버스에 찍어 준다 (폰은 그림판을 여러 개 못 띄움)
+import * as THREE from 'three';
+import { loadHuman } from './human.js';
+import { buildFighter } from './fighter.js';
+import { loadMoves, Actor } from './anim.js';
+import { envMap } from './env.js';
+const key=(h,dead)=>JSON.stringify([h.g,h.outfit||{},h.weapon&&h.weapon.kind,!!dead]);
+export class Studio{
+  constructor(){ this.views=new Set(); this.cache=new Map(); this.busy=false; this.last=0; }
+  init(){ if(this.r) return; const r=this.r=new THREE.WebGLRenderer({alpha:true,antialias:true,premultipliedAlpha:true,preserveDrawingBuffer:true}); r.outputColorSpace=THREE.SRGBColorSpace; r.toneMapping=THREE.ACESFilmicToneMapping; r.toneMappingExposure=1.02; r.shadowMap.enabled=true; r.shadowMap.type=THREE.PCFShadowMap;
+    const s=this.s=new THREE.Scene(); s.environment=envMap(r,{sky:'#7f93ab',hor:'#e2b48a'}); s.environmentIntensity=.42; const k=this.k=new THREE.DirectionalLight('#ffe9d0',2.7); k.position.set(-1.7,2.5,1.9); k.castShadow=true; k.shadow.mapSize.setScalar(1024); Object.assign(k.shadow.camera,{left:-.8,right:.8,top:1.35,bottom:-.2,near:.1,far:7}); k.shadow.bias=-.0008; k.shadow.normalBias=.006; k.shadow.radius=3; const rim=new THREE.DirectionalLight('#ff8f4a',1.9); rim.position.set(1.8,1.3,-1.7); const rim2=new THREE.DirectionalLight('#8fb4e8',1.1); rim2.position.set(-2,1,-2); s.add(k,rim,rim2,new THREE.HemisphereLight('#b9c4d4','#4a3424',.55));
+    const g=new THREE.Mesh(new THREE.PlaneGeometry(4,4),new THREE.ShadowMaterial({opacity:.5})); g.rotation.x=-Math.PI/2; g.receiveShadow=true; s.add(g); this.floor=g; this.c=new THREE.PerspectiveCamera(22,1,.05,30); }
+  async fighter(h,dead,vis,q){ const k=key(h,dead); if(this.cache.has(k)){ const e=this.cache.get(k); this.cache.delete(k); this.cache.set(k,e); return e; } const p=(async()=>{ await Promise.all([loadHuman(),loadMoves()]); const f=await buildFighter(h,{q:q||'high',vis}); const a=new Actor(f); a.scale=1; a.play('idle',{fade:0}); a.lookW=0; if(dead){ f.u.uPale.value=.8; f.u.uDirt.value=.5; } return a; })(); this.cache.set(k,p); p.catch(()=>this.cache.delete(k)); while(this.cache.size>4){ const k0=this.cache.keys().next().value, o=this.cache.get(k0); this.cache.delete(k0); Promise.resolve(o).then(a=>{ if(![...this.views].some(v=>v.a===a)) a.f.dispose(); }).catch(()=>{}); } return p; }
+  mount(cv,d){ const v=Object.assign({cv,yaw:d.mode==='bust'||d.mode==='thumb'?.28:.35,t:0},d); cv._s=v; this.views.add(v);
+    if(d.mode==='idle'||d.mode==='birth'){ let x0=null,y0=0,moved=0; cv.style.touchAction='pan-y'; cv.addEventListener('pointerdown',e=>{ x0=e.clientX; y0=v.yaw; moved=0; }); cv.addEventListener('pointermove',e=>{ if(x0==null) return; const dx=e.clientX-x0; moved=Math.max(moved,Math.abs(dx)); v.yaw=y0+dx*.012; }); const up=()=>{ if(x0!=null&&moved<6&&v.a&&d.mode==='idle'){ v.a.play('flex',{fade:.25,t:.15,speed:1.1,onEnd:()=>v.a&&v.a.play('idle',{fade:.5})}); v.onShout&&v.onShout(); } x0=null; }; cv.addEventListener('pointerup',up); cv.addEventListener('pointercancel',()=>{ x0=null; }); cv.addEventListener('pointerleave',()=>{ x0=null; }); }
+    if(d.mode==='thumb'&&window.IntersectionObserver){ v.wait=true; const io=new IntersectionObserver(es=>{ if(es.some(e=>e.isIntersecting)){ v.wait=false; io.disconnect(); } },{rootMargin:'150px'}); io.observe(cv); }
+    if(!v.wait&&d.mode!=='thumb') this.load(v); return v; }
+  async load(v){ if(v.loading) return; v.loading=true; try{ v.a=await this.fighter(v.h,v.dead,v.vis,v.mode==='thumb'?'low':'high'); v.cv.classList.add('ready'); v.onReady&&v.onReady(); }catch(e){ console.warn('전사 그리기 실패',e); v.failed=true; v.onFail&&v.onFail(e); } }
+  draw(v,now,dt){ this.init(); const cv=v.cv, dpr=Math.min(2,window.devicePixelRatio||1), w=Math.max(2,Math.round((v.w||cv.clientWidth)*(v.w?1:dpr))), h=Math.max(2,Math.round((v.hh||cv.clientHeight)*(v.w?1:dpr))); if(w<8||h<8) return false; const a=v.a, bust=v.mode==='bust'||v.mode==='thumb';
+    if(this.W!==w||this.Hh!==h){ this.r.setSize(w,h,false); this.W=w; this.Hh=h; } if(cv.width!==w||cv.height!==h){ cv.width=w; cv.height=h; }
+    a.yaw=v.yaw; a.base.set(0,0,0); if(a.cu!==now){ a.update(dt); a.cu=now; } else { a.f.root.rotation.y=v.yaw; a.f.root.updateMatrixWorld(true); }
+    const c=this.c; c.aspect=w/h; if(bust){ const hp=a.wpos('head'), th=v.mode==='thumb'; c.fov=16; const D=(th?1.02:1.55)*Math.max(1,.8/c.aspect); c.position.set(hp.x*.6,hp.y+.02,D); c.lookAt(hp.x*.75,hp.y-(th?0:.055),0); this.floor.visible=false; } else { c.fov=20; const H=1.24, D=H/2/Math.tan(c.fov*Math.PI/360)*Math.max(1,(.62/H)/c.aspect); c.position.set(0,.62,D); c.lookAt(0,.53,0); this.floor.visible=true; } c.updateProjectionMatrix();
+    this.s.add(a.f.root); this.r.render(this.s,c); this.s.remove(a.f.root); const x=cv.getContext('2d'); x.clearRect(0,0,w,h); x.drawImage(this.r.domElement,0,0); v.drawn=true; return true; }
+  tick(now){ if(this.paused) return; const dt=Math.min(.06,(now-this.last)/1000); if(dt<.028) return; this.last=now; let thumbs=0;
+    for(const v of this.views){ if(!v.cv.isConnected){ this.views.delete(v); continue; } if(v.failed||v.wait) continue; if(!v.a){ if(v.mode==='thumb'&&!v.loading&&!this.busy){ this.busy=true; this.load(v).finally(()=>{ this.busy=false; }); } continue; } if(v.mode==='thumb'){ if(!v.drawn&&thumbs++<1){ if(this.draw(v,now,.001)) v.a=null,this.views.delete(v); } continue; } if(v.static&&v.drawn) continue; const r=v.cv.getBoundingClientRect(); if(r.bottom<-40||r.top>innerHeight+40) continue; this.draw(v,now,dt); } }
+  async bust(h,w,hh,vis){ const a=await this.fighter(h,false,vis,'high'); const cv=document.createElement('canvas'); this.draw({cv,a,w,hh,yaw:.28,mode:'bust'},performance.now(),.001); return cv; }
+  /** 결투장이 그림판을 쓰는 동안 비켜 준다 */
+  free(){ this.paused=true; for(const [,p] of this.cache) Promise.resolve(p).then(a=>a.f.dispose()).catch(()=>{}); this.cache.clear(); this.views.clear(); if(this.r){ this.r.dispose(); this.r.forceContextLoss(); this.r=null; this.s=null; this.W=0; } }
+  resume(){ this.paused=false; }
+}

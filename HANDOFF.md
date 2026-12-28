@@ -2,6 +2,24 @@
 
 이 문서는 다른 AI(ChatGPT 등)나 사람이 이 게임 작업을 이어받을 때 **기존 파일을 망가뜨리지 않고** 이어서 작업할 수 있도록 정리한 것이다. 작업을 시작하기 전에 끝까지 읽을 것.
 
+## ★ 2026-12-28 큰 변경: 출시판 (이 부분이 아래 옛 설명보다 우선)
+
+- **화면은 `ui.js` + `ui.css`.** `index.html`의 옛 화면 함수(render, cardView, shopHtml, battleView, play, finish 등)를 같은 이름으로 덮어쓴다. 화면을 고칠 때는 `ui.js`를 고친다. 결투 계산(`fight`), 능력치, 장비 목록, 상태 `S`는 그대로 `index.html`에 있다.
+- **3D는 `engine.js`(`window.BDE`).** 직접 고치지 말고 `src/*.js`를 고친 뒤 다시 묶는다.
+  ```bash
+  npm i three@0.183.2 fflate esbuild   # 저장소 밖 폴더에 설치하고 NODE_PATH 지정
+  esbuild src/main.js --bundle --minify --format=iife --target=es2019 --charset=utf8 --outfile=engine.js
+  ```
+  `src/human.js` 몸 만들기, `fighter.js` 옷·피부, `gear.js` 무기·투구, `anim.js` 동작, `battle.js` 결투 연출, `arena.js` 결투장, `studio.js` 전사 그림, `sound.js` 소리. 모델·동작 자료는 `human/`, 만드는 도구는 `tools/`.
+- WebGL2가 안 되는 기기는 자동으로 옛 화면(`V5=false`)으로 돌아간다. 옛 코드를 지우지 말 것.
+- **숨긴 기능 스위치: `game-config.js`의 `features`.** 전쟁터, 발할라, 부활, 국가 전쟁, 시즌 1은 코드가 남아 있고 false라서 안 보일 뿐이다. 다시 켜면 버튼을 `ui.js`에 다시 놓아야 하는 것이 있다(전쟁터·발할라 입구).
+- 상품·사업자 정보·결제 스위치도 `game-config.js`. 상품을 바꾸면 `functions/products.json`도 같이 바꾸고 `node functions/test.js`.
+- 결제 서버 `functions/`, 켜는 순서 `LAUNCH.md`. 약관·확률 `legal.html`.
+- 복구 코드: `saves/{20자리 코드}` 문서. `online.js`의 `cloudPush/restore`.
+- 맞수: `S.rivals[uid]`. 결투가 끝나면 `online.js`의 `noteRival`이 기록하고, 홈에서 한 번 눌러 `DuelOnline.sendTo`.
+- 진 사람은 싸움을 보고 무릎 꿇은 채 상대의 판결을 기다린다(최대 3분): `online.js`의 `fate`.
+- 캐시: 파일을 바꾸면 `index.html`의 `?v=` 숫자를 올린다. `engine.js?v=`는 `human/` 자료의 버전도 겸한다.
+
 ---
 
 ## 0. 가장 먼저 지킬 규칙 (파일 손상 방지)
