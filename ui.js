@@ -151,7 +151,7 @@ shopHtml=function(){
   const tabs=`<div class="scats">${SHOPCATS.map(([k,l])=>`<button class="sct${cat===k?' on':''}" data-act="scat" data-c="${k}">${l}</button>`).join('')}</div>`;
   if(cat==='gold') return tabs+`<section class="gold5">${goldShop()}</section>`;
   const nm=PRODUCTS.find(p=>!p.gold&&p.rename);
-  if(cat==='name') return tabs+`<section class="card panel"><h2>이름 바꾸기</h2><p class="note">이름변경 쿠폰 ${S.renameT||0}장이 있다. 한 장에 이름을 한 번 바꿀 수 있다.</p><div class="namerow"><input id="nameInput" maxlength="12" placeholder="새 이름 (12자까지)" autocomplete="off" aria-label="새 이름"><button class="btn" data-act="rename">바꾸기</button></div>${ui.msg?`<p class="note" role="status">${esc(ui.msg)}</p>`:''}</section>`+(nm?`<section class="gold5">${goldRow(nm)}<p class="note">10,000원 이상 골드 상품에도 들어 있다.</p></section>`:'');
+  if(cat==='name') return tabs+`<section class="card panel"><h2>이름 바꾸기</h2><p class="note">이름변경 쿠폰 ${S.renameT||0}장이 있다. 한 장에 이름을 한 번 바꿀 수 있다.</p><div class="namerow"><input id="nameInput" maxlength="12" placeholder="새 이름 (12자까지)" autocomplete="off" aria-label="새 이름"><button class="btn" data-act="rename">바꾸기</button></div>${ui.msg?`<p class="note" role="status">${esc(ui.msg)}</p>`:''}</section>`+(nm?`<section class="gold5">${goldRow(nm)}${S.ask?`<p class="note">입금을 기다리는 중: 입금자명 <b>${esc(S.ask.id)}</b></p>`:''}<p class="note">10,000원 이상 골드 상품에도 들어 있다.</p></section>`:'');
   const show=ty?Object.assign({},h,{outfit:Object.assign({},o,ty.k==='c'?{[CLOTHES[ty.i].slot]:CLOTHES[ty.i].id}:{}),weapon:ty.k==='w'?Object.assign({},WEAPONS[ty.i]):h.weapon}):h;
   const list=cat==='weapon'?WEAPONS.map((w,i)=>({k:'w',i,name:w.name,ic:weaponIcon(w.kind),t:[1,3,5,7,9][i]||0,off:w.off,key:'w:'+w.kind,price:w.price,on:!!(h.weapon&&h.weapon.kind===w.kind),v:w.atk})):CLOTHES.map((c,i)=>({k:'c',i,name:c.name,ic:itemIcon(c),t:c.tier,slot:c.slot,key:c.slot+':'+c.id,price:c.price,on:o[c.slot]===c.id,v:c.def})).filter(x=>cat==='etc'?(x.slot==='boots'||x.slot==='fur'):x.slot===cat).sort((a,b)=>a.t-b.t);
   const slots=list.filter(x=>!x.off).map(x=>{ const own=!x.price||owns(x.key), sel=ty&&ty.k===x.k&&ty.i===x.i; return `<button class="slot${sel?' sel':''}${x.on?' eq':''}${own?' own':''}" data-act="x-try" data-k="${x.k}" data-i="${x.i}" style="--tc:${TIER_C(x.t)}" aria-pressed="${!!sel}">${x.ic}<b>${x.name}</b><em>${x.on?'착용 중':own?'보유':Math.round(x.price).toLocaleString('ko-KR')}</em></button>`; }).join('');
@@ -164,8 +164,19 @@ shopHtml=function(){
 
 /* ---------- 결제 ---------- */
 function sheet(html,on){ document.querySelectorAll('.sheet5').forEach(x=>x.remove()); const ov=document.createElement('div'); ov.className='sheet5'; ov.setAttribute('role','dialog'); ov.setAttribute('aria-modal','true'); ov.innerHTML=`<div>${html}</div>`; document.body.append(ov); ov.addEventListener('click',e=>{ if(e.target===ov||e.target.closest('[data-x]')){ ov.remove(); return; } on&&on(e,ov); }); return ov; }
+/* 이름변경권: 신청 번호를 입금자명으로 적어 보내면 저절로 지급 */
+function askSheet(p){
+  const A=window.BLOOD_DUEL_SUPPORT||{}, acct=String(A.account||'');
+  const ov=sheet(`<h2>${esc(p.name)} ${won(p.price)}</h2><p>아래 계좌로 <b>${won(p.price)}</b>을 보내라. 입금자명을 그대로 적어야 저절로 들어온다.</p>
+    <div class="askl"><small>보낼 곳</small><b>${esc(A.bank||'')} ${esc(acct)}</b><em>${esc(A.holder||'')}</em><button class="btn sm" data-cp="${esc(acct.replace(/[^0-9]/g,''))}">계좌 복사</button></div>
+    <div class="askl hot"><small>입금자명</small><b id="askId">…</b><em>받는 분 통장에 이 글자가 찍히게</em><button class="btn sm" id="askCp" data-cp="" disabled>복사</button></div>
+    <p class="note" id="askMsg" role="status">번호를 받는 중…</p><p class="note">미성년자는 부모님 허락을 먼저 받아라. <a href="./legal.html#refund">환불 안내</a></p><button class="linkbtn" data-x="1">닫기</button>`,(e,o)=>{ const b=e.target.closest('[data-cp]'); if(!b||!b.dataset.cp) return; const t=b.textContent, ok=()=>{ b.textContent='복사됨'; setTimeout(()=>b.textContent=t,1300); }; try{ navigator.clipboard.writeText(b.dataset.cp).then(ok,()=>prompt('복사하세요',b.dataset.cp)); }catch(_){ prompt('복사하세요',b.dataset.cp); } });
+  ov.classList.add('askw'); const m=ov.querySelector('#askMsg');
+  DuelOnline.ask().then(id=>{ ov.querySelector('#askId').textContent=id; const c=ov.querySelector('#askCp'); c.dataset.cp=id; c.disabled=false; m.innerHTML='<i class="dot"></i>입금을 기다리는 중이다. 들어오면 이 화면에서 바로 받는다. 창을 닫아도 괜찮다.'; }).catch(e=>{ console.error(e); m.textContent='번호를 받지 못했다. 잠시 뒤 다시 열어라.'; });
+}
 function buySheet(id){
   const p=PRODUCTS.find(x=>x.id===id); if(!p) return; const gets=[p.gold?`${p.gold.toLocaleString('ko-KR')} 골드`:'',p.rename?`이름변경 쿠폰 ${p.rename}장`:''].filter(Boolean).join(' + ');
+  if(!PAY.enabled&&!p.gold&&p.rename&&p.price===1000) return askSheet(p);
   if(!PAY.enabled) return sheet(`<h2>${esc(p.name)}</h2><p><b>${gets}</b> · ${won(p.price)}</p><p>카드 결제는 준비 중이다. 지금은 계좌이체로 신청하면, 운영자가 입금을 확인한 뒤 이 게임 화면으로 바로 보내 준다.</p><a class="btn primary" href="${SUPPORT_URL}?amount=${p.price}${p.gold?'':'&item=name'}">계좌이체로 신청하기</a><button class="linkbtn" data-x="1">닫기</button>`);
   sheet(`<h2>${esc(p.name)}</h2><p><b>${gets}</b></p><p>결제 금액 <b>${won(p.price)}</b> (부가세 포함)</p>
     <label class="ck"><input type="checkbox" id="payOk"><span>구매 내용과 <a href="./legal.html#refund">환불 안내</a>를 확인했고 결제에 동의한다. 미성년자는 부모님(법정대리인)의 동의가 필요하며, 동의 없이 결제하면 취소할 수 있다.</span></label>
@@ -380,7 +391,7 @@ app.addEventListener('click',e=>{ // 숨긴 기능은 어떤 길로도 열리지
   if((['war','warSkip','warGen'].includes(a)&&!FT.war)||(['valhalla','altar'].includes(a)&&!FT.valhalla)||(['revive','revask','revno'].includes(a)&&!FT.revive)||(a==='season'&&!FT.season1)){ e.stopImmediatePropagation(); return; }
   SND.play('tap');
   if(a==='roll'){ e.stopImmediatePropagation(); if(ui.rolling||ui.ignite||(S.pendingDuel&&S.hero)) return; igniteThen(roll); }
-  if(a==='reset'){ e.stopImmediatePropagation(); if(S.pendingDuel) return; const k={}; ['season','past','gold','owned','renameT','redeemed','gfx','sound','vibe','fast','saveCode','saveRev','saveAt','rivals','noInvite','blocked'].forEach(x=>{ if(S[x]!==undefined) k[x]=S[x]; }); S=Object.assign({hero:null,yard:[],fights:0,board:[],seeded:true,flag:'',duels:[],handledDuels:[],hist:[],rivals:{}},k); ui.confirmReset=false; ui.tab='stat'; ui.revenge=null; view='home'; saveState(); render(); }
+  if(a==='reset'){ e.stopImmediatePropagation(); if(S.pendingDuel) return; const k={}; ['season','past','gold','owned','renameT','redeemed','gfx','sound','vibe','fast','saveCode','saveRev','saveAt','rivals','ask','noInvite','blocked'].forEach(x=>{ if(S[x]!==undefined) k[x]=S[x]; }); S=Object.assign({hero:null,yard:[],fights:0,board:[],seeded:true,flag:'',duels:[],handledDuels:[],hist:[],rivals:{}},k); ui.confirmReset=false; ui.tab='stat'; ui.revenge=null; view='home'; saveState(); render(); }
   if(a==='bornok'){ e.stopImmediatePropagation(); if(FT.nation&&!S.flag){ view='nation'; } else view=ui.incoming?'incoming':'card'; ui.tab='stat'; render(); window.scrollTo(0,0); }
   if(['scat','tab'].includes(a)) ui.tryOn=null;
   if(a==='scat'||a==='tab') ui.msg=''; if(a==='tab') view=S.hero?'card':'home';

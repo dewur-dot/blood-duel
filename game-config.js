@@ -23,7 +23,7 @@ window.BLOOD_DUEL_CONFIG = {
     { id: 'g5000',  name: '골드 자루',       gold: 7000,  price: 5000,  tag: '40% 덤' },
     { id: 'g10000', name: '약탈자의 궤짝',   gold: 14000, price: 10000, rename: 1, tag: '40% 덤' },
     { id: 'g30000', name: '왕의 보물 더미',  gold: 45000, price: 30000, rename: 2, tag: '50% 덤' },
-    { id: 'rename1', name: '이름변경 쿠폰',   gold: 0,     price: 5000,  rename: 1 }
+    { id: 'rename1', name: '이름변경 쿠폰',   gold: 0,     price: 1000,  rename: 1 }
   ],
   // 사업자 정보: 유료 판매 화면에 표시해야 하는 정보. 등록이 끝나면 채우세요. 비어 있으면 '준비 중'으로 나옵니다.
   business: { company: '', owner: '', regNo: '', mailOrderNo: '', address: '', phone: '', email: '', rating: '' }

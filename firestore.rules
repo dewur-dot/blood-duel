@@ -100,11 +100,49 @@ service cloud.firestore {
       allow get: if request.auth != null;
       allow list: if request.auth != null && (resource.data.uid == request.auth.uid || isAdmin());
       allow create: if isAdmin();
+      // 이름변경권: 내 신청에 입금 기록이 생겼을 때만, 신청 하나에 한 장
+      allow create: if request.auth != null
+        && request.resource.data.keys().hasOnly(['uid', 'to', 'donationId', 'ask', 'gold', 'rename', 'redeemedBy', 'createdAt'])
+        && request.resource.data.ask.matches('^BD[0-9]{5}$')
+        && code == 'AUTO' + request.resource.data.ask
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.to == request.auth.uid
+        && request.resource.data.donationId == 'pay'
+        && request.resource.data.gold == 0
+        && request.resource.data.rename == 1
+        && request.resource.data.redeemedBy == null
+        && get(/databases/$(database)/documents/asks/$(request.resource.data.ask)).data.uid == request.auth.uid
+        && exists(/databases/$(database)/documents/pays/$(request.resource.data.ask));
       allow update: if request.auth != null
         && resource.data.redeemedBy == null
         && request.resource.data.redeemedBy == request.auth.uid
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['redeemedBy', 'redeemedAt']);
       allow delete: if isAdmin();
+    }
+
+    // 이름변경권 1,000원 자동 지급: 신청(asks) → 입금 알림(pays) → 신청한 사람이 쿠폰을 딱 한 장 받음
+    match /asks/{ask} {
+      allow get: if request.auth != null && (isAdmin() || resource.data.uid == request.auth.uid);
+      allow list: if isAdmin();
+      allow create: if request.auth != null
+        && ask.matches('^BD[0-9]{5}$')
+        && request.resource.data.keys().hasOnly(['uid', 'name', 'amount', 'createdAt'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.amount == 1000
+        && request.resource.data.name is string && request.resource.data.name.size() <= 20
+        && request.resource.data.createdAt == request.time;
+      allow update: if false;
+      allow delete: if isAdmin();
+    }
+    // 입금 기록: 운영자 아이폰(비밀 문구를 아는 기기)이나 관리자만 남길 수 있다. 비밀 문구 자체는 여기에 없고 지문(해시)만 있다
+    match /pays/{ask} {
+      allow read, delete: if isAdmin();
+      allow update: if false;
+      allow create: if ask.matches('^BD[0-9]{5}$')
+        && request.resource.data.keys().hasOnly(['k'])
+        && request.resource.data.k is string
+        && hashing.sha256(request.resource.data.k).toHexString().lower() == '9fedcf82a44ad5b7af192f74575ae2e241891d980bac7f2b6eda4bbaa9ede433';
+      allow create: if isAdmin() && ask.matches('^BD[0-9]{5}$') && request.resource.data.keys().hasOnly(['by']);
     }
 
     // 복구 코드 저장: 20자리 비밀 코드를 아는 사람만 읽고 쓴다. 목록으로는 아무도 못 본다

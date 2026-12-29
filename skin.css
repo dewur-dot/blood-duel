@@ -121,3 +121,5 @@ body:has(.inbox) .home6{height:calc(100dvh - var(--nav) - 208px - env(safe-area-
 .prod .nmseal{width:64px;height:64px}
 a.cta.kk{text-decoration:none}
 .his:has(.sm){grid-template-columns:44px 1fr auto auto}.btn.sm{font-size:13px;padding:6px 10px!important;min-height:36px;width:auto;margin:0}
+.askl{display:grid;grid-template-columns:1fr auto;gap:2px 12px;align-items:center;background:#0d0806;border:1px solid #4a3a2b;padding:12px 14px;margin:10px 0}.askl small{grid-column:1/3;color:#b9a68a;font-size:13px}.askl b{font-size:19px;color:#fff0d6;letter-spacing:.02em}.askl em{grid-column:1;font-style:normal;font-size:13px;color:#a8967c}.askl .btn{grid-column:2;grid-row:2/4}.askl.hot{border-color:#c8892f}.askl.hot b{font-size:28px;color:#ffd27a;letter-spacing:.06em}
+#askMsg .dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#e8a13a;margin-right:8px;animation:askp 1.4s infinite}@keyframes askp{50%{opacity:.25}}

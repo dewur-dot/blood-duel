@@ -32,7 +32,7 @@
     "id": "rename1",
     "name": "이름변경 쿠폰",
     "gold": 0,
-    "price": 5000,
+    "price": 1000,
     "rename": 1
   }
 ]
