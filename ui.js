@@ -96,6 +96,7 @@ render=function(){
   if(!S.hero&&['home','card','incoming'].includes(view)&&V5&&window.DuelOnline) setTimeout(prepNext,350);
   if(view!=='battle'&&S.pendingReplay){ S.pendingReplay=null; saveState(); }
   { const t=document.querySelector('.scats .sct.on'), c=t&&t.parentElement; if(c&&c.scrollWidth>c.clientWidth) c.scrollLeft=t.offsetLeft-c.offsetLeft-(c.clientWidth-t.offsetWidth)/2; }
+  if(view==='invite') warmInvite(300); // 카톡 카드를 미리 만들어 둔다
   if(view==='card'&&ui.tab==='shop'){ // 산 직후·골드 부족은 어디를 보고 있든 눈앞에 뜨게
     if(ui.askEquip){ const q=ui.askEquip; ui.askEquip=null; sheet(`<h2>${esc(q.name)}</h2><p>${fmtG(q.price)}로 샀다. 전사가 죽어도 네 것이다.</p><button class="btn primary" id="eqY">바로 장착</button><button class="linkbtn" data-x="1">나중에</button>`,(e,ov)=>{ if(e.target.id!=='eqY'||!S.hero) return; ov.remove(); if(q.k==='w') S.hero.weapon={...WEAPONS[q.i]}; else { const c=CLOTHES[q.i]; S.hero.outfit[c.slot]=c.id; } sync(S.hero,true); saveState(); SND.play('blade',.5); render(); }); SND.play('coin'); }
     else if(/모자라다/.test(ui.msg||'')){ const m=ui.msg; ui.msg=''; sheet(`<h2>골드가 모자라다</h2><p>${esc(m.replace(/ 더 죽이고 와라\.$/,''))}</p><button class="btn primary" id="gdY">골드 채우러 가기</button><button class="linkbtn" data-x="1">닫기</button>`,(e,ov)=>{ if(e.target.id!=='gdY') return; ov.remove(); ui.scat='gold'; ui.tryOn=null; render(); window.scrollTo(0,0); }); } }
@@ -206,6 +207,8 @@ rankView=function(){
 views.rank=()=>rankView();
 
 /* ---------- 결투장 보내기 / 받기 ---------- */
+let warmT=0; function warmInvite(ms){ clearTimeout(warmT); warmT=setTimeout(()=>{ if(view==='invite'&&S.hero&&window.DuelOnline&&DuelOnline.prepareKakao) DuelOnline.prepareKakao(); },ms); }
+document.addEventListener('input',e=>{ if(e.target.id==='letter'){ ui.letter=e.target.value.slice(0,200); warmInvite(900); } });
 views.invite=inviteView=function(){
   const h=S.hero; if(!h) return homeView(); const L=ui.letter||'';
   return topbar()+`<section class="duelcard">${e3(h,'bust',{static:true})}<div class="cap"><h1 class="${winCls(h.wins)}">${flg(h)}${esc(h.name)}</h1><p>${fmtH(h.cm)} · ${h.wins}킬</p><p class="q" id="lq">${L?esc(L):'한마디를 적거나 골라라'}</p></div></section>`+

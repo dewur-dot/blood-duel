@@ -35,9 +35,13 @@
   const xml=value=>String(value??'').replace(/[&<>"']/g,char=>({
     '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'
   })[char]);
+  // 초상화는 무거우니 차림새가 같으면 다시 그리지 않는다 (한마디만 바꿀 때 빠르게)
+  let bustC={key:'',p:null};
+  function bustOf(hero){ if(typeof bustCanvas!=='function') return Promise.resolve(null); const key=JSON.stringify([hero.id,hero.g,hero.outfit,hero.weapon&&hero.weapon.kind,hero.cm,hero.wounds]);
+    if(bustC.key!==key||!bustC.p){ const p=Promise.resolve().then(()=>bustCanvas(hero,680,850)).catch(()=>null); bustC={key,p}; p.then(c=>{ if(!c&&bustC.p===p) bustC.p=null; }); } return bustC.p; }
   async function profileShareFile(hero){
     if(typeof File==='undefined'||typeof drawPortrait!=='function') return null;
-    const bust=typeof bustCanvas==='function'?await bustCanvas(hero,680,850).catch(()=>null):null;
+    const bust=await bustOf(hero);
     const portrait=bust?'':drawPortrait(hero,false).replace('<svg ','<svg x="70" y="40" width="440" height="550" ');
     const stats=hero.st||{}, say=(ui.letter||'').replace(/\s+/g,' ').trim(), L=[]; // 편지는 세 줄까지
     { let t=''; for(const w of (say||'덤비든가, 도망치든가.').split(' ')){ let q=w; if((t+' '+q).trim().length>17&&t){ L.push(t); t=''; } while(q.length>17){ L.push(q.slice(0,17)); q=q.slice(17); } t=(t+' '+q).trim(); } if(t) L.push(t); if(L.length>3){ L.length=3; L[2]=L[2].slice(0,15)+'…'; } }
@@ -74,21 +78,29 @@
   // 모바일 공유처럼 내 초상화 + 결투장 문구 카드를 카카오 이미지 서버에 올려서 씀 (미리 올려둬서 버튼 누르면 바로 열림)
   let kakaoImg={key:'',p:null};
   function prepareKakao(){ if(!S.hero) return null; const key=S.hero.id+'|'+(ui.letter||'')+'|'+S.hero.name; if(kakaoImg.key===key&&kakaoImg.p) return kakaoImg.p;
-    kakaoImg={key,p:(async()=>{ try{ const K=await loadKakao(); if(!K.isInitialized()) K.init(KAKAO_KEY); const file=await profileShareFile(S.hero); if(!file){ kakaoImg.err='카드 만들기 실패'; return null; } const res=await K.Share.uploadImage({file:[file]}); return res&&res.infos&&res.infos.original&&res.infos.original.url||null; }catch(e){ console.warn('카카오 이미지 올리기 실패',e); kakaoImg.err=String(e&&(e.message||e.msg)||e).slice(0,60); return null; } })()};
-    return kakaoImg.p; }
-  async function kakaoShare(link,hero,letter){
-    const K=await loadKakao(); if(!K.isInitialized()) K.init(KAKAO_KEY);
-    let up=null; try{ up=await Promise.race([prepareKakao(),new Promise(r=>setTimeout(()=>r(null),6000))]); }catch(_){}
-    if(!up){ // 초상화를 못 올렸으면 남의 그림 대신 글자 결투장으로
-      setTimeout(()=>{ ui.notice='초상화를 카카오에 올리지 못해 글자 결투장으로 보냈다'+(kakaoImg.err?` (${kakaoImg.err})`:' (시간 초과)'); render(); },300);
-      K.Share.sendDefault({objectType:'text',text:`⚔ ${hero.name}의 결투 신청\n${letter?`"${letter.slice(0,120)}"\n`:''}${typeof fmtH==='function'?fmtH(hero.cm):''} · ${hero.wins||0}킬 · 덤비든가 도망치든가`,link:{mobileWebUrl:link,webUrl:link},buttonTitle:'결투장 열기'}); return; }
-    const img=up;
-    K.Share.sendDefault({objectType:'feed',content:{title:`⚔ ${hero.name}의 결투 신청`,description:letter?`"${letter.slice(0,80)}"`:`${fmtH(hero.cm)} · ${hero.wins||0}킬 · 덤비든가 도망치든가`,imageUrl:img,imageWidth:1200,imageHeight:630,link:{mobileWebUrl:link,webUrl:link}},
-      buttons:[{title:'결투장 열기',link:{mobileWebUrl:link,webUrl:link}}]});
+    const p=(async()=>{ try{ const K=await loadKakao(); if(!K.isInitialized()) K.init(KAKAO_KEY); const file=await profileShareFile(S.hero); if(!file) return null; const res=await K.Share.uploadImage({file:[file]}); return res&&res.infos&&res.infos.original&&res.infos.original.url||null; }catch(e){ console.warn('카카오 이미지 올리기 실패',e); return null; } })();
+    kakaoImg={key,p}; p.then(u=>{ if(!u&&kakaoImg.p===p) kakaoImg.p=null; }); // 실패는 기억하지 않고 다음에 다시 해 본다
+    return p; }
+  /* 카톡 창은 '방금 손가락으로 눌렀을 때'만 열린다. 준비(서버 저장, 그림 올리기)가 길어지면 휴대폰이 조용히 막으므로,
+     그때는 준비를 끝낸 뒤 버튼을 한 번 더 누르게 한다 */
+  async function kakaoShare(link,hero,letter,t0){
+    const wait=(p,ms)=>Promise.race([p,new Promise(r=>setTimeout(()=>r(null),ms))]);
+    const K=await Promise.race([loadKakao(),new Promise((_,no)=>setTimeout(()=>no(new Error('카카오 연결 시간 초과')),8000))]); if(!K.isInitialized()) K.init(KAKAO_KEY);
+    const img=await wait(Promise.resolve(prepareKakao()).catch(()=>null),8000), to={mobileWebUrl:link,webUrl:link}, info=`${typeof fmtH==='function'?fmtH(hero.cm):''} · ${hero.wins||0}킬 · 덤비든가 도망치든가`, title=`⚔ ${hero.name}의 결투 신청`;
+    const go=()=>K.Share.sendDefault(img?{objectType:'feed',content:{title,description:letter?`"${letter.slice(0,80)}"`:info,imageUrl:img,imageWidth:1200,imageHeight:630,link:to},buttons:[{title:'결투장 열기',link:to}]}
+      :{objectType:'text',text:`${title}\n${letter?`"${letter.slice(0,120)}"\n`:''}${info}`,link:to,buttonTitle:'결투장 열기'});
+    const ask=(h,t)=>sheet(`<h2>${h}</h2><p>${t}</p><button class="cta kk" id="kkGo" type="button"><b>카카오톡 열기</b></button><button class="btn" id="kkCp" type="button">링크 복사</button><p class="note" id="kkMsg" role="status"></p><button class="linkbtn" data-x="1">닫기</button>`,(e,ov)=>{ const m=ov.querySelector('#kkMsg');
+      if(e.target.closest('#kkGo')){ try{ go(); m.textContent='친구를 골라 보내라. 안 열리면 링크를 복사해서 붙여넣어라.'; }catch(er){ console.warn('카카오 공유 실패',er); m.textContent='카카오톡을 열지 못했다. 링크를 복사해서 붙여넣어라.'; } }
+      else if(e.target.closest('#kkCp')){ const no=()=>{ m.innerHTML=''; const i=document.createElement('textarea'); i.readOnly=true; i.rows=3; i.value=link; m.append(i); i.select(); }; try{ navigator.clipboard.writeText(link).then(()=>{ m.textContent='링크를 복사했다. 대화방에 붙여넣어라.'; },no); }catch(_){ no(); } } });
+    const ua=navigator.userActivation, fresh=Date.now()-t0<(ua?3500:800)&&(!ua||ua.isActive);
+    if(!fresh){ ask('결투장이 준비됐다','눌러서 카카오톡을 열고 친구를 골라라.'); return; }
+    let left=false; const gone=()=>{ left=true; }; window.addEventListener('blur',gone); document.addEventListener('visibilitychange',gone); window.addEventListener('pagehide',gone);
+    try{ go(); }finally{ setTimeout(()=>{ window.removeEventListener('blur',gone); document.removeEventListener('visibilitychange',gone); window.removeEventListener('pagehide',gone); if(!left&&!document.hidden&&view==='invite'&&S.pendingDuel) ask('카카오톡이 안 열렸나?','한 번 더 눌러 보거나, 링크를 복사해서 대화방에 붙여넣어라.'); },2500); }
   }
   async function send(copyOnly){
     if(!S.hero){ say('먼저 전사를 만들어 주세요.'); return; }
     if(busy()){ say('결투장을 보내는 중이다. 잠시 뒤 다시 눌러라.'); return; }
+    const t0=Date.now(); if(copyOnly==='kakao') prepareKakao();
     try{
       const db=await ready;
       const uid=firebase.auth().currentUser.uid;
@@ -134,7 +146,7 @@
       const intro=`⚔ ${S.hero.name}의 결투 신청`+(ui.letter?`\n\n"${ui.letter}"`:'');
       const message=intro+`\n\n${link}`;
       if(copyOnly==='kakao'){
-        try{ await kakaoShare(link,S.hero,ui.letter||''); say('카카오톡 보내기 창을 열었다. 친구를 골라 보내라.'); return; }
+        try{ await kakaoShare(link,S.hero,letter,t0); say('결투장을 썼다. 카카오톡에서 친구를 골라 보내라.'); return; }
         catch(error){ console.warn('카카오 공유 실패',error); const why=String(error&&(error.message||error.msg||error)||''); try{ await navigator.clipboard.writeText(message); }catch(_){}
           say('카카오톡 보내기를 열지 못했다'+(why?` (${why.slice(0,80)})`:'')+'. 대신 결투 링크를 복사해 뒀으니 카톡에 붙여넣어라.'); return; }
       }
