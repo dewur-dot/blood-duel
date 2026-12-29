@@ -127,7 +127,7 @@ function meView(){
   const h=S.hero; if(!h) return `<p class="note center">전사가 없다. 먼저 태어나라.</p><button class="btn primary" data-act="x-nav" data-n="duel">태어나러 간다</button>`+graves();
   const best=Math.max(h.wins,...S.yard.map(y=>y.wins||0),0), box=(n,l)=>`<div class="rec"><b>${n}</b><span>${l}</span></div>`;
   return profile(h,{kills:h.wins,weapon:true,mine:true})+
-    `<section class="card panel"><h2>전적</h2><div class="recs">${box(S.fights||0,'벌인 결투')}${box(best,'최다 처치')}${box(S.yard.length,'묻힌 전사')}</div>${S.hist.length?S.hist.slice(0,10).map(x=>`<div class="his"><b class="${x.o}">${{w:'승리',l:'패배',d:'무승부'}[x.o]}</b><div>${esc(x.n)}</div><span>${new Date(x.t).toLocaleDateString('ko-KR',{month:'numeric',day:'numeric'})}</span></div>`).join(''):''}</section>`+graves();
+    `<section class="card panel"><h2>전적</h2><div class="recs">${box(S.fights||0,'벌인 결투')}${box(best,'최다 처치')}${box(S.yard.length,'묻힌 전사')}</div>${S.hist.length?S.hist.slice(0,10).map(x=>`<div class="his"><b class="${x.o}">${{w:'승리',l:'패배',d:'무승부'}[x.o]}</b><div>${esc(x.n)}</div><span>${new Date(x.t).toLocaleDateString('ko-KR',{month:'numeric',day:'numeric'})}</span>${x.id?`<button class="btn sm" data-act="x-watch" data-id="${x.id}">다시 보기</button>`:''}</div>`).join(''):''}</section>`+graves();
 }
 function graves(){ if(!S.yard.length) return ''; return `<div class="sec"><h2>묘지</h2><span>${S.yard.length}명</span></div>`+S.yard.slice(0,8).map(y=>`<div class="riv"><span class="pt dead">${e3({g:y.g,name:y.name,cm:y.cm,outfit:{},weapon:null},'thumb',{dead:true})}</span><div><b class="n">${esc(y.name)}</b><span class="wl">${y.wins}킬 · ${esc(String(y.cause).slice(0,46))}</span></div><span></span></div>`).join(''); }
 profile=function(h,opts){
@@ -308,7 +308,7 @@ const fightLook=h=>Object.assign({},h,{g:Object.assign({},h.g,{expr:['snarl','gr
 play=async function(){
   if(!V5) return old.play(); const r=ui.rep, t0=performance.now(); ui.playing=r; ui.done5=false; shown=0; SND.stopDrums(); setHp(r.hp0||r.me.maxhp,r.hpB0||r.foe.maxhp);
   BDE.studio.free(); const we=r.log.find(x=>x.kind==='weather'), w=we?we.w:'clear';
-  const loser=r.draw||r.fled?null:r.win?'B':'A', mercy=loser&&(r.mercy==='ask'||r.mercy==='spared'?'B':r.sparedMe||r.fate?'A':false);
+  const loser=r.draw||r.fled?null:r.win?'B':'A', mercy=loser&&(r.replay?(r.kneel?loser:false):r.mercy==='ask'||r.mercy==='spared'?'B':r.sparedMe||r.fate?'A':false);
   let B; try{ B=new BDE.Battle($('#st5'),{me:fightLook(r.me),foe:fightLook(r.foe),visA:vis5(r.me),visB:vis5(r.foe),weather:w,mercy,q:S.gfx.q||'mid'}); ui.b5=B; await Promise.race([B.init(),new Promise((_,j)=>setTimeout(()=>j(new Error('느림')),60000))]); if(!B.ok) return; }
   catch(e){ console.error('새 결투장 실패, 옛 화면으로',e); if(ui.b5!==B||ui.rep!==r) return; try{ B&&B.dispose(); }catch(_){} ui.b5=null; ui.playing=null; V5=false; document.body.classList.remove('v5'); render(); return; }
   await new Promise(q=>setTimeout(q,Math.max(0,1300-(performance.now()-t0)))); if(ui.b5!==B) return;
@@ -339,6 +339,10 @@ finish=function(){
   const lift=v=>{ const st=$('#stage'); if(st) st.classList.add('done'); const l0=B.lift||0; B.tween(1,k=>{ B.lift=l0+(v-l0)*k*k*(3-2*k); B.lowT=.5; }); };
   const put=h=>{ lift(.115); after.innerHTML=h; if(!document.querySelector('.blog')) after.insertAdjacentHTML('afterend',log); };
   const V=(c,b,s)=>`<div class="verdict ${c}"><b>${b}</b><span>${s}</span></div>`;
+  if(r.replay){ // 지난 결투 다시 보기: 보상도 죽음도 없다
+    if(r.kneel&&!r.knelt&&(B.A.beg||B.B.beg)){ r.knelt=1; B.mercy(r.spared,()=>{ if(ui.b5===B) B.after(r.spared?1.2:1.6,()=>finish()); }); return; }
+    if(!r.draw&&!(B.A.beg||B.B.beg)) B.win(r.win?'A':'B'); const w=r.win?r.me:r.foe, l=r.win?r.foe:r.me, W=esc(josa(w.name,'이','가')), Lo=esc(josa(l.name,'을','를'));
+    put(V(r.draw?'draw':!r.mine||r.win?'win':'lose',r.draw?'무승부':!r.mine?`${esc(w.name)}의 승리`:r.win?'이긴 결투':'진 결투',r.draw?'둘 다 살아서 돌아갔다.':r.fled?`${esc(josa(l.name,'이','가'))} 꽁무니를 뺐다.`:r.spared?`${W} ${Lo} 살려줬다.`:`${W} ${Lo} 쓰러뜨렸다.`)+`<button class="cta" data-act="x-again"><b>다시 본다</b></button><div class="two"><button class="btn" data-act="x-brag">결과 자랑하기</button><button class="btn" data-act="back">돌아간다</button></div>`); return; }
   if(r.fate){ // 졌다: 상대가 목숨을 정할 때까지 무릎 꿇고 기다린다
     lift(.09);
     after.innerHTML=`<div class="verdict mercyq"><b>${esc(josa(r.foe.name,'이','가'))} 너의 목숨을 저울질하고 있다</b><span>살려줄지, 벨지는 이긴 자가 정한다. 길어도 3분이면 끝난다.</span></div><div class="lbar wide"><i></i></div>`; const id=r.fate;
@@ -390,6 +394,8 @@ app.addEventListener('click',e=>{
   else if(a==='untry'){ ui.tryOn=null; render(); }
   else if(a==='buy') buySheet(d.p);
   else if(a==='rivals') rivalsSheet();
+  else if(a==='again'){ ui.rep=Object.assign({},ui.rep,{knelt:0}); render(); try{ window.scrollTo(0,0); }catch(_){} }
+  else if(a==='watch'){ b.disabled=true; b.textContent='여는 중'; DuelOnline.watchAgain(d.id); }
   else if(a==='rematch'){ if(!S.hero){ const r=S.rivals[d.uid]||{}; ui.revenge={uid:d.uid,name:r.name||'그 자'}; igniteThen(roll); return; } const r=S.rivals[d.uid]||ui.revenge||{}; ui.revenge=null; ui.tab='stat'; b.disabled=true; view='card'; DuelOnline.sendTo({uid:d.uid,name:r.name||'상대'}); }
   else if(a==='let'){ ui.letter=LETTERS[+d.i]; const y=scrollY; render(); window.scrollTo(0,y); }
   else if(a==='send'){ const t=$('#letter'); if(t) ui.letter=t.value.slice(0,200); const m=$('#sendmsg'); if(m) m.textContent='결투장을 쓰는 중…'; DuelOnline.send(d.s==='kakao'?'kakao':'share'); }

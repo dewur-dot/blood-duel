@@ -598,7 +598,7 @@ body{background-image:radial-gradient(ellipse 70% 36% at 50% -6%,rgba(105,69,43,
 @supports not (height:100dvh){ body.bview .stage{height:clamp(210px,calc(100vh - 420px),430px)} body.bview .log{height:clamp(84px,14vh,150px)} }
 </style>
 <link rel="stylesheet" href="./ui.css?v=12281600">
-<link rel="stylesheet" href="./skin.css?v=12291620">
+<link rel="stylesheet" href="./skin.css?v=12291710">
 <link rel="preload" as="image" href="img/ui/hall.webp">
 </head>
 <body>
@@ -3849,6 +3849,7 @@ function finish(){
   ['A','B'].forEach(id=>{ const f=$('#f'+id); if(f) f.classList.remove('brawl','run','tangle'); });
   const w=r.win?'A':'B', loser=r.win?'B':'A';
   if(r.war&&r.win&&r.gain) after.dataset.war='1';
+  if(r.replay){ after.innerHTML=`<div class="verdict ${r.draw?'draw':r.win||!r.mine?'win':'lose'}"><b>${r.draw?'무승부':esc((r.win?r.me:r.foe).name)+'의 승리'}</b><span>지난 결투를 다시 봤다.</span></div><button class="btn primary" data-act="back">돌아간다</button>`; return; }
   if(r.practice){ if(!r.win&&$('#a'+loser)&&!$('#a'+loser).dataset.ko&&r.fled!==loser){ act(loser,'fall',0); $('#a'+loser).dataset.ko='1'; } const wf0=$('#f'+w); if(wf0&&!r.draw){ wf0.dataset.ct=performance.now(); wf0.classList.add('cheer'); }
     after.innerHTML=`<div class="verdict ${r.draw?'draw':r.win?'win':'lose'}"><b>연습 결투 · ${r.draw?'무승부':r.win?'이겼다':r.fled==='A'?'도망쳤다':'졌다'}</b><span>연습이다. 아무도 죽지 않고, 얻는 것도 잃는 것도 없다. 진짜 피는 결투장에서.</span></div><button class="btn primary" data-act="back">돌아간다</button>`; return; }
   if(r.draw){ after.innerHTML=`<div class="verdict draw"><b>무승부</b><span>${(r.log.find(e=>e.kind==='peace')||{}).broken?'둘 다 뼈가 부러져 절뚝이며 떠났다. 다음엔 끝장을 보자.':'봄바람에 칼을 거뒀다. 오늘은 아무도 죽지 않았다.'}</span></div><button class="btn primary" data-act="back">돌아간다</button>`; return; }
@@ -4493,7 +4494,7 @@ function animTick(now){
 }
 requestAnimationFrame(animTick);
 </script>
-<script src="./ui.js?v=12291600"></script>
-<script src="./online.js?v=12291620"></script>
+<script src="./ui.js?v=12291710"></script>
+<script src="./online.js?v=12291710"></script>
 </body>
 </html>

@@ -190,7 +190,7 @@
       const data=shot.data();
       if(data.status!=='pending'){
         clearLink();
-        if(data.status==='accepted'&&applyResult(id,data,true)) return;
+        if(data.status==='accepted'&&(applyResult(id,data,true)||replay(id,data))) return;
         closedDuel('이미 초대가 종료된 결투장입니다');
         return;
       }
@@ -211,6 +211,13 @@
     return e;
   });
 
+  // 이미 끝난 결투를 다시 보여준다. 결과는 처음 한 번만 반영했으니 여기서는 보기만 한다 (죽고 다시 태어났거나, 구경꾼이어도 볼 수 있다)
+  function replay(id,data){
+    const r=data.result; if(!r||!Array.isArray(r.log)||!r.log.length) return false; const uid=firebase.auth().currentUser.uid, own=data.ownerUid===uid, a=unpackDuel(data.challenger), b=unpackDuel(data.recipient); if(!a||!b) return false;
+    const me=own?a:b, foe=own?b:a, my=own?'B':'A', draw=!!r.draw; [me,foe].forEach(h=>{ h.hp=h.maxhp; });
+    ui.rep={me,foe,log:own?flipLog(r.log):r.log,win:!draw&&r.winner===my,draw,fled:r.fled?(r.fled===my?'A':'B'):null,replay:id,mine:own||data.recipientUid===uid,spared:data.spared===true,kneel:!draw&&!r.fled&&r.winner==='A'&&typeof data.spared==='boolean',label:'지난 결투를 되살리는 중'};
+    ui.notice=''; ui.duelId=null; ui.incoming=null; view='battle'; render(); try{ window.scrollTo(0,0); }catch(_){} return true; }
+  async function watchAgain(id){ try{ const db=await ready, sh=await db.collection('duels').doc(id).get(); if(sh.exists&&sh.data().status==='accepted'&&replay(id,sh.data())) return; closedDuel('이 결투는 기록이 남아 있지 않다'); }catch(e){ ui.notice=reason(e); render(); } }
   async function heroDead(db,heroId){ if(!heroId) return false; try{ const sh=await db.collection(HC).doc(heroId).get(); return sh.exists&&sh.data().alive===false; }catch(_){ return false; } }
   const FATE_MS=180000; // 이긴 자가 목숨을 정할 수 있는 시간. 지나면 벤 것으로 친다
   const fateLeft=d=>{ const t=d.decidedAt&&d.decidedAt.toMillis?d.decidedAt.toMillis():0; return Math.min(FATE_MS,FATE_MS-(Date.now()-t)); };
@@ -221,11 +228,11 @@
     if(!d) return false; const spared=d.spared===true; applyResult(id,Object.assign({},d,{spared}),false); S.pendingReplay=null; saveState(); return spared;
   }
   // 싸워 본 상대: 다음부터 링크 없이 한 번 눌러 바로 결투장을 던질 수 있게 기억
-  function noteRival(uid,h,o){
+  function noteRival(uid,h,o,id){
     if(!uid) return; const m=S.rivals=S.rivals||{}, r=m[uid]||(m[uid]={w:0,l:0,d:0}); r[o]++; r.last=o; r.t=Date.now(); r.name=h.name;
     r.h={id:h.name+uid.slice(0,5),g:h.g,cm:h.cm,outfit:h.outfit,weapon:h.weapon?{kind:h.weapon.kind,name:h.weapon.name}:null};
     Object.entries(m).sort((a,b)=>b[1].t-a[1].t).slice(30).forEach(([k])=>delete m[k]);
-    S.hist=[{n:h.name,o,t:Date.now()}].concat(S.hist||[]).slice(0,20);
+    S.hist=[{n:h.name,o,t:Date.now(),id}].concat(S.hist||[]).slice(0,20);
   }
   function applyResult(id,data,show){
     if(S.handledDuels.includes(id)) return false;
@@ -266,7 +273,7 @@
       bury(me,last?last.text:'전사');
     }
     S.fights++;
-    rep.foeUid=isOwner?data.recipientUid:data.ownerUid; noteRival(rep.foeUid,opponent,isDraw?'d':won?'w':'l');
+    rep.foeUid=isOwner?data.recipientUid:data.ownerUid; noteRival(rep.foeUid,opponent,isDraw?'d':won?'w':'l',id);
     if(S.pendingDuel===id) S.pendingDuel=null;
     S.pendingReplay=rep;
     S.handledDuels.push(id); saveState();
@@ -564,7 +571,7 @@
   async function payRetry(){ let v=null; try{ v=JSON.parse(localStorage.getItem('bd-pay')||'null'); }catch(_){} if(!v||!PAYC.enabled) return; try{ await callPay('confirm',v); localStorage.removeItem('bd-pay'); }catch(e){ if(typeof e.code==='string') localStorage.removeItem('bd-pay'); } }
   if(PAYC.enabled){ payReturn(); payRetry(); }
 
-  window.DuelOnline={fate,makeSave,restore,pay,dropPending,prepareKakao,send,open,accept,decline,cancel,checkDuels,isLocked,pushHero,loadBoard,redeem,giveCoupon,mercy,sendTo,declineId,setNoInvite,unblockAll};
+  window.DuelOnline={watchAgain,fate,makeSave,restore,pay,dropPending,prepareKakao,send,open,accept,decline,cancel,checkDuels,isLocked,pushHero,loadBoard,redeem,giveCoupon,mercy,sendTo,declineId,setNoInvite,unblockAll};
   if(S.hero) pushHero(S.hero,true);
   pullSave();
   if(S.dropId){ S.pendingDuel=S.dropId; delete S.dropId; dropPending(); } // 지난 시즌에 보내 둔 결투장은 거둔다
