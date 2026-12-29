@@ -83,17 +83,29 @@
     return p; }
   /* 카톡 창은 '방금 손가락으로 눌렀을 때'만 열린다. 준비(서버 저장, 그림 올리기)가 길어지면 휴대폰이 조용히 막으므로,
      그때는 준비를 끝낸 뒤 버튼을 한 번 더 누르게 한다 */
+  // 휴대폰: 카카오 SDK는 서버에 한 번 물어본 뒤 주소를 옮기는데, 아이폰은 그걸 '직접 누른 것'으로 안 쳐서 앱 대신 '카카오톡이 실행되지 않나요?' 내려받기 페이지로 보낸다.
+  // 그래서 앱을 여는 주소를 미리 만들어 진짜 링크로 달아 두고, 손가락으로 직접 누르게 한다 (SDK 2.8.4가 만드는 주소와 같은 모양)
+  const MOB=/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)||(/Mac/.test(navigator.platform||'')&&navigator.maxTouchPoints>1), INTALK=/KAKAOTALK/i.test(navigator.userAgent);
+  async function talkUrl(tpl){
+    const KA=`sdk/2.8.4 os/javascript sdk_type/javascript lang/${navigator.language} device/${String(navigator.platform||'').replace(/ /g,'_')} origin/${encodeURIComponent(location.origin)} app_key/${KAKAO_KEY}`;
+    const res=await fetch('https://kapi.kakao.com/v2/api/kakaolink/talk/template/default?link_ver=4.0&template_object='+encodeURIComponent(JSON.stringify(tpl)),{headers:{KA,Authorization:'KakaoAK '+KAKAO_KEY}}); if(!res.ok) throw new Error('kakao '+res.status);
+    const j=await res.json(), q={appkey:KAKAO_KEY,appver:'1.0',linkver:'4.0',extras:{KA},template_json:j.template_msg,template_args:j.template_args,template_id:j.template_id};
+    return 'kakaolink://send?'+Object.keys(q).map(k=>encodeURIComponent(k)+'='+encodeURIComponent(typeof q[k]==='object'?JSON.stringify(q[k]):q[k])).join('&'); }
   async function kakaoShare(link,hero,letter,t0){
     const wait=(p,ms)=>Promise.race([p,new Promise(r=>setTimeout(()=>r(null),ms))]);
     const K=await Promise.race([loadKakao(),new Promise((_,no)=>setTimeout(()=>no(new Error('카카오 연결 시간 초과')),8000))]); if(!K.isInitialized()) K.init(KAKAO_KEY);
     const img=await wait(Promise.resolve(prepareKakao()).catch(()=>null),8000), to={mobileWebUrl:link,webUrl:link}, info=`${typeof fmtH==='function'?fmtH(hero.cm):''} · ${hero.wins||0}킬 · 덤비든가 도망치든가`, title=`⚔ ${hero.name}의 결투 신청`;
     const go=()=>K.Share.sendDefault(img?{objectType:'feed',content:{title,description:letter?`"${letter.slice(0,80)}"`:info,imageUrl:img,imageWidth:1200,imageHeight:630,link:to},buttons:[{title:'결투장 열기',link:to}]}
       :{objectType:'text',text:`${title}\n${letter?`"${letter.slice(0,120)}"\n`:''}${info}`,link:to,buttonTitle:'결투장 열기'});
-    const ask=(h,t)=>sheet(`<h2>${h}</h2><p>${t}</p><button class="cta kk" id="kkGo" type="button"><b>카카오톡 열기</b></button><button class="btn" id="kkCp" type="button">링크 복사</button><p class="note" id="kkMsg" role="status"></p><button class="linkbtn" data-x="1">닫기</button>`,(e,ov)=>{ const m=ov.querySelector('#kkMsg');
-      if(e.target.closest('#kkGo')){ try{ go(); m.textContent='친구를 골라 보내라. 안 열리면 링크를 복사해서 붙여넣어라.'; }catch(er){ console.warn('카카오 공유 실패',er); m.textContent='카카오톡을 열지 못했다. 링크를 복사해서 붙여넣어라.'; } }
+    let href=''; if(MOB&&!INTALK){ const l2={mobile_web_url:link,web_url:link}, b=[{title:'결투장 열기',link:l2}]; // 주소를 못 만들면 SDK로
+      href=await wait(talkUrl(img?{object_type:'feed',content:{title,description:letter?`"${letter.slice(0,80)}"`:info,image_url:img,image_width:1200,image_height:630,link:l2},buttons:b}:{object_type:'text',text:`${title}\n${letter?`"${letter.slice(0,120)}"\n`:''}${info}`,link:l2,button_title:'결투장 열기'}).catch(e=>{ console.warn('카톡 주소 만들기 실패',e); return ''; }),6000)||''; }
+    const ask=(h,t)=>sheet(`<h2>${h}</h2><p>${t}</p>${href?`<a class="cta kk" id="kkGo" href="${xml(href)}"><b>카카오톡 열기</b></a>`:'<button class="cta kk" id="kkGo" type="button"><b>카카오톡 열기</b></button>'}${MOB&&navigator.share?'<button class="btn" id="kkSh" type="button">안 열리면 다른 방법으로 보내기</button>':''}<button class="btn" id="kkCp" type="button">링크 복사</button><p class="note" id="kkMsg" role="status"></p><button class="linkbtn" data-x="1">닫기</button>`,(e,ov)=>{ const m=ov.querySelector('#kkMsg');
+      if(e.target.closest('#kkSh')){ navigator.share({text:`${title}\n${letter?`"${letter}"\n`:''}\n${link}`}).catch(()=>{}); }
+      else if(href&&e.target.closest('#kkGo')){ m.textContent='카카오톡에서 친구를 골라 보내라. 안 열리면 아래 방법을 써라.'; }
+      else if(e.target.closest('#kkGo')){ try{ go(); m.textContent='친구를 골라 보내라. 안 열리면 링크를 복사해서 붙여넣어라.'; }catch(er){ console.warn('카카오 공유 실패',er); m.textContent='카카오톡을 열지 못했다. 링크를 복사해서 붙여넣어라.'; } }
       else if(e.target.closest('#kkCp')){ const no=()=>{ m.innerHTML=''; const i=document.createElement('textarea'); i.readOnly=true; i.rows=3; i.value=link; m.append(i); i.select(); }; try{ navigator.clipboard.writeText(link).then(()=>{ m.textContent='링크를 복사했다. 대화방에 붙여넣어라.'; },no); }catch(_){ no(); } } });
     const ua=navigator.userActivation, fresh=Date.now()-t0<(ua?3500:800)&&(!ua||ua.isActive);
-    if(!fresh){ ask('결투장이 준비됐다','눌러서 카카오톡을 열고 친구를 골라라.'); return; }
+    if(MOB&&!INTALK||!fresh){ ask('결투장이 준비됐다','눌러서 카카오톡을 열고 친구를 골라라.'); return; }
     let left=false; const gone=()=>{ left=true; }; window.addEventListener('blur',gone); document.addEventListener('visibilitychange',gone); window.addEventListener('pagehide',gone);
     try{ go(); }finally{ setTimeout(()=>{ window.removeEventListener('blur',gone); document.removeEventListener('visibilitychange',gone); window.removeEventListener('pagehide',gone); if(!left&&!document.hidden&&view==='invite'&&S.pendingDuel) ask('카카오톡이 안 열렸나?','한 번 더 눌러 보거나, 링크를 복사해서 대화방에 붙여넣어라.'); },2500); }
   }
