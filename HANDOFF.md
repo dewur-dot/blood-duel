@@ -206,3 +206,4 @@ git add -A && git commit -m "무엇을 바꿨는지" && git push
 - 2026-12-30: 국적은 태어나기 전에 한 번 묻는다(`startRoll`, `S.natAsked`), `newHero(국적)`이 생김새와 이름을 맞춘다. 골드 판매는 `features.sellGold:false`로 숨김(사용자 요청: 오로지 후원). 상점은 무기/방어구(소분류 `ui.arm`)/이름 3칸. 이름은 `nameBad`(비속어·사칭)와 `names/<정리한 이름>` 문서(중복)로 검사하고, 통과했을 때만 쿠폰을 쓴다. 새로 태어나면 `freeName`이 이름을 놓아준다.
 - 2026-12-30(2): 명예의 전당 1~3등은 `src/throne.js`가 왕좌 장면을 한 장으로 그려 `#thrImg`에 넣는다(`throneRun`, 같은 세 사람이면 `THR`에서 꺼내 씀). 작은 얼굴은 `thumbRun`이 뒤에서 한 명씩 그림 파일로 만든다. 명부가 도착하면 `ui.rankRefresh`가 명단만 바꾼다(전체 `render()`를 부르면 번쩍인다). 배경 흐림은 실시간 필터 대신 `img/ui/hall-blur.webp`.
 - 이름변경 쿠폰을 쓰면 `S.gotName`이 켜지고 다음 화면에서 '이름 바꾸러 가기' 창이 뜬다. 나눠 줄 쿠폰 10장은 규칙에 지문만 있다. 원문은 저장소에 적지 않는다.
+- 2026-12-30(3): 5초마다 버벅이던 원인은 입금 확인(`claim`)의 Firestore `set`. 거절될 쓰기도 기기 안에서는 잠깐 성공한 것처럼 보여 `watchCoupons`가 화면을 두 번씩 다시 그렸다. 거절될 수 있는 쓰기는 `runTransaction`으로 하고, 구독에서는 `metadata.hasPendingWrites`를 건너뛴다.

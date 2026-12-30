@@ -491,7 +491,7 @@
   async function watchCoupons(){
     try{ const db=await ready, uid=firebase.auth().currentUser.uid; if(couponOff) return;
       couponOff=db.collection('codes').where('uid','==',uid).onSnapshot(qs=>{
-        const list=[]; qs.forEach(doc=>{ const d=doc.data(); if(d.redeemedBy) return; if(d.donationId==='gift'&&d.to!==uid) return; list.push({id:doc.id,gold:d.gold|0,rename:d.rename===true?1:(d.rename|0),pay:d.donationId==='pay',note:d.note||'',gift:d.donationId==='gift',at:(d.createdAt&&d.createdAt.seconds)||0}); });
+        const list=[]; qs.forEach(doc=>{ if(doc.metadata&&doc.metadata.hasPendingWrites) return; const d=doc.data(); if(d.redeemedBy) return; if(d.donationId==='gift'&&d.to!==uid) return; list.push({id:doc.id,gold:d.gold|0,rename:d.rename===true?1:(d.rename|0),pay:d.donationId==='pay',note:d.note||'',gift:d.donationId==='gift',at:(d.createdAt&&d.createdAt.seconds)||0}); });
         list.sort((a,b)=>b.at-a.at); const before=(ui.coupons||[]).map(x=>x.id).join(); ui.coupons=list; const paid=list.find(x=>x.pay&&!(S.redeemed||[]).includes(x.id)); if(paid&&!paying[paid.id]){ paying[paid.id]=1; redeem(paid.id); } // 카드로 산 골드는 바로 지갑에
         if(list.map(x=>x.id).join()!==before&&view!=='battle'&&view!=='war') render();
       },error=>console.warn('받은 쿠폰 확인 실패',error&&error.code||error));
@@ -505,7 +505,7 @@
       catch(e){ if(i>=3||!e||e.code!=='permission-denied') throw e; } } } // 이미 쓰인 번호면 다른 번호로
   let askT=0, askBusy=false;
   async function claim(){ if(!S.ask||askBusy) return false; askBusy=true; const id=S.ask.id, uid=firebase.auth().currentUser&&firebase.auth().currentUser.uid;
-    try{ const db=await ready; await db.collection('codes').doc('AUTO'+id).set({uid:uid||firebase.auth().currentUser.uid,to:uid||firebase.auth().currentUser.uid,donationId:'pay',ask:id,gold:0,rename:1,redeemedBy:null,createdAt:firebase.firestore.FieldValue.serverTimestamp()});
+    try{ const db=await ready; const me=uid||firebase.auth().currentUser.uid; await db.runTransaction(async t=>{ t.set(db.collection('codes').doc('AUTO'+id),{uid:me,to:me,donationId:'pay',ask:id,gold:0,rename:1,redeemedBy:null,createdAt:firebase.firestore.FieldValue.serverTimestamp()}); }); // 그냥 set을 쓰면 거절되기 전에 쿠폰이 잠깐 생긴 것처럼 보여 5초마다 화면을 두 번 다시 그린다
       if(S.ask&&S.ask.id===id) S.ask=null; saveState(); document.querySelectorAll('.sheet5.askw').forEach(x=>x.remove()); if(view==='card') render(); return true; }
     catch(e){ if(!e||e.code!=='permission-denied') console.warn('입금 확인 실패',e&&e.code||e); return false; } finally{ askBusy=false; } }
   function askLoop(){ clearTimeout(askT); if(!S.ask) return; if(Date.now()-S.ask.at>7*864e5){ S.ask=null; saveState(); return; } const near=Date.now()-Math.max(S.ask.at,S.ask.seen||0)<9e5; // 신청하고 15분은 자주, 그 뒤엔 가끔
