@@ -12,7 +12,7 @@
 
   // 시즌마다 명예의 전당 저장 칸이 다르다. 새 규칙을 아직 게시하지 않았으면 예전 칸을 쓰되, 이번 시즌에 태어난 전사만 보여준다
   const SEASON=(window.BLOOD_DUEL_CONFIG||{}).season||{no:2,start:0}, OLDC='heroes2'; let HC=OLDC;
-  const boardReady=ready.then(async db=>{ if(SEASON.no>2) try{ await db.collection('heroes'+SEASON.no).limit(1).get(); HC='heroes'+SEASON.no; }catch(e){ console.warn('새 시즌 규칙이 아직 없다. 예전 칸을 쓴다',e&&e.code); } return db; }); boardReady.catch(()=>{});
+  const boardReady=ready.then(db=>{ if(SEASON.no>2) HC='heroes'+SEASON.no; return db; }); // 규칙(heroes<번호>)을 먼저 게시한 뒤 시즌을 올릴 것 boardReady.catch(()=>{});
   const bornAt=id=>{ const t=parseInt(String(id).slice(0,8),36); return Number.isFinite(t)?t:0; };
   const clone=value=>JSON.parse(JSON.stringify(value));
   const remember=id=>{
@@ -27,6 +27,7 @@
   const reason=error=>{
     console.error('온라인 결투 오류',error);
     if(!config||!config.projectId) return '온라인 결투 설정이 아직 완료되지 않았습니다.';
+    if(error&&error.code==='resource-exhausted') return '오늘은 사람이 너무 많이 몰려 결투 서버가 꽉 찼습니다. 오후 5시가 지나면 다시 열립니다. 전사와 골드는 그대로 있습니다.';
     if(error&&error.code==='permission-denied') return '결투 저장 권한이 없습니다. Firebase 인증과 보안 규칙을 확인해 주세요.';
     return '결투 서버에 연결하지 못했습니다. 인터넷 연결을 확인하고 다시 시도해 주세요.';
   };
@@ -226,7 +227,8 @@
   // 판결 기다리기 → 정해지면 내 전사의 생사를 기록하고 true(살았다)/false(죽었다)
   async function fate(id){
     const db=await ready, ref=db.collection('duels').doc(id); let d=null;
-    for(;;){ try{ const s=await ref.get(); d=s.data(); if(!d||typeof d.spared==='boolean'||fateLeft(d)<=0) break; }catch(_){} await new Promise(r=>setTimeout(r,1500)); }
+    await new Promise(done=>{ let off=null,t=null,end=false; const fin=()=>{ if(end) return; end=true; clearInterval(t); if(off) off(); done(); }; // 1.5초마다 읽던 것을 바뀔 때만 받게 (한 판에 최대 120번 → 2번)
+      off=ref.onSnapshot(s=>{ d=s.exists?s.data():null; if(!d||typeof d.spared==='boolean') fin(); },()=>{}); if(end) off(); t=setInterval(()=>{ if(d&&fateLeft(d)<=0) fin(); },1000); });
     if(!d) return false; const spared=d.spared===true; applyResult(id,Object.assign({},d,{spared}),false); S.pendingReplay=null; saveState(); return spared;
   }
   // 싸워 본 상대: 다음부터 링크 없이 한 번 눌러 바로 결투장을 던질 수 있게 기억
@@ -408,32 +410,33 @@
     }
   }
   /* 랭킹: 실제로 플레이한 전사들 */
-  const pushT={};
+  const pushT={}, pushed={};
   function pushHero(h,alive){
     if(!h||!h.id) return;
     const data={hero:packDuel(h,''),name:String(h.name||'').slice(0,20),kills:Math.max(0,h.wins|0),alive:!!alive};
+    const sig=JSON.stringify([data.hero,data.name,data.kills,data.alive]); if(pushed[h.id]===sig){ clearTimeout(pushT[h.id]); return; }
     clearTimeout(pushT[h.id]);
     pushT[h.id]=setTimeout(async()=>{
       try{
         const db=await boardReady, uid=firebase.auth().currentUser.uid;
-        await db.collection(HC).doc(h.id).set({...data,uid,updatedAt:firebase.firestore.FieldValue.serverTimestamp()});
+        await db.collection(HC).doc(h.id).set({...data,uid,updatedAt:firebase.firestore.FieldValue.serverTimestamp()}); pushed[h.id]=sig;
       }catch(error){ console.warn('랭킹 저장 실패',error&&error.code||error); }
-    },alive?1200:0);
+    },alive?3000:0);
   }
   // 시즌 2 = heroes2, 시즌 1 기록은 heroes 컬렉션에 따로 보관 (읽기 전용)
-  // 무료 한도(하루 5만 번 읽기)를 아낀다: 보고 있는 쪽(살아있는/쓰러진)만 40명씩, 2분 안에는 다시 읽지 않는다
-  const boardAt={}, boardPart={};
+  // 무료 한도(하루 5만 번 읽기)를 아낀다: 보고 있는 쪽(살아있는/쓰러진)만 20명씩, 10분 안에는 (새로고침해도) 다시 읽지 않는다
+  const boardAt={}, boardPart={}, BK='bd-board-'+SEASON.no; try{ const c=JSON.parse(localStorage.getItem(BK)||'null'); if(c) [true,false].forEach(v=>{ if(c[v]&&Date.now()-c[v].at<6e5){ boardAt[v]=c[v].at; boardPart[v]=c[v].l; } }); if(boardPart[true]||boardPart[false]) ui.board=(boardPart[true]||[]).concat(boardPart[false]||[]); }catch(_){}
   async function loadBoard(season){
     const old=season===1, live=ui.realm!=='valh';
-    if(!old&&Date.now()-(boardAt[live]||0)<120000&&ui.board) return;
+    if(!old&&Date.now()-(boardAt[live]||0)<6e5&&ui.board){ if(view==='rank'&&ui.rankRefresh) ui.rankRefresh(); return; }
     try{
       const db=await boardReady;
-      let part=null; if(!old&&HC!==OLDC) try{ part=await db.collection(HC).where('alive','==',live).orderBy('kills','desc').limit(40).get(); }catch(e){ if(!e||e.code!=='failed-precondition') throw e; console.warn('색인이 아직 없다. 통째로 읽는다'); }
+      let part=null; if(!old&&HC!==OLDC) try{ part=await db.collection(HC).where('alive','==',live).orderBy('kills','desc').limit(20).get(); }catch(e){ if(!e||e.code!=='failed-precondition') throw e; console.warn('색인이 아직 없다. 통째로 읽는다'); }
       const qs=part||await (!old&&HC===OLDC&&SEASON.start?db.collection(HC).where(firebase.firestore.FieldPath.documentId(),'>=',SEASON.start.toString(36)).limit(400):db.collection(old?'heroes':HC).orderBy('kills','desc').limit(200)).get(); // 현생·발할라로 나눠 보여주려고 넉넉히
       const list=[];
       qs.forEach(doc=>{ if(!old&&HC===OLDC&&bornAt(doc.id)<SEASON.start) return; const d=doc.data(), h=d&&unpackDuel(d.hero); if(!h) return;
         list.push({id:doc.id,name:h.name,flag:h.flag||'',nick:h.nick,g:h.g,st:h.st,cm:h.cm,kg:h.kg,outfit:h.outfit,weapon:h.weapon,tags:h.tags,kills:Math.max(0,d.kills|0),alive:d.alive!==false,uid:d.uid||''}); });
-      if(old){ ui.board1=list; ui.board1Err=false; } else { boardAt[live]=Date.now(); if(part){ boardPart[live]=list; ui.board=(boardPart[true]||[]).concat((boardPart[false]||[]).filter(x=>!(boardPart[true]||[]).some(y=>y.id===x.id))); } else { boardAt[!live]=Date.now(); ui.board=list; } ui.boardErr=false; }
+      if(old){ ui.board1=list; ui.board1Err=false; } else { boardAt[live]=Date.now(); if(part){ boardPart[live]=list; try{ const o={}; [true,false].forEach(v=>{ if(boardPart[v]) o[v]={at:boardAt[v],l:boardPart[v]}; }); localStorage.setItem(BK,JSON.stringify(o)); }catch(_){} ui.board=(boardPart[true]||[]).concat((boardPart[false]||[]).filter(x=>!(boardPart[true]||[]).some(y=>y.id===x.id))); } else { boardAt[!live]=Date.now(); ui.board=list; } ui.boardErr=false; }
     }catch(error){ console.warn('랭킹 불러오기 실패',error&&error.code||error); if(old) ui.board1Err=true; else ui.boardErr=true; }
     if(view==='rank'){ if(ui.rankRefresh) ui.rankRefresh(); else render(); }
   }
@@ -441,6 +444,7 @@
   async function redeem(code){
     const show=m=>{ ui.rmsg=m; const e=document.getElementById('redeemMsg'); if(e) e.textContent=m; };
     if(!/^[A-Z0-9]{8,16}$/.test(code||'')){ show('코드를 다시 확인해라. 영어 대문자와 숫자다.'); return; }
+    if(/^NM.{14}$/.test(code)&&(S.redeemed||[]).some(x=>/^NM.{14}$/.test(x))){ show('나눔 쿠폰은 한 사람에 한 장만 쓸 수 있어요. 다른 사람에게 양보해 주세요.'); return; }
     show('쿠폰을 확인하는 중…');
     try{
       const db=await ready, ref=db.collection('codes').doc(code), uid=firebase.auth().currentUser.uid;
@@ -512,7 +516,7 @@
   async function ask(){
     if(S.ask&&Date.now()-S.ask.at<7*864e5) return S.ask.id; const db=await ready, uid=firebase.auth().currentUser.uid;
     for(let i=0;;i++){ const b=new Uint32Array(1); crypto.getRandomValues(b); const id='BD'+String(10000+b[0]%90000);
-      try{ await db.collection('asks').doc(id).set({uid,name:String(S.hero&&S.hero.name||'').slice(0,20),amount:1000,createdAt:firebase.firestore.FieldValue.serverTimestamp()}); S.ask={id,at:Date.now()}; saveState(); askLoop(); return id; }
+      try{ await db.collection('asks').doc(id).set({uid,name:String(S.hero&&S.hero.name||'').slice(0,20),amount:1000,createdAt:firebase.firestore.FieldValue.serverTimestamp()}); S.ask={id,at:Date.now()}; saveState(); watchCoupons(); askLoop(); return id; }
       catch(e){ if(i>=3||!e||e.code!=='permission-denied') throw e; } } } // 이미 쓰인 번호면 다른 번호로
   let askT=0, askBusy=false;
   async function claim(){ if(!S.ask||askBusy) return false; askBusy=true; const id=S.ask.id, uid=firebase.auth().currentUser&&firebase.auth().currentUser.uid;
@@ -606,7 +610,7 @@
   async function payRetry(){ let v=null; try{ v=JSON.parse(localStorage.getItem('bd-pay')||'null'); }catch(_){} if(!v||!PAYC.enabled) return; try{ await callPay('confirm',v); localStorage.removeItem('bd-pay'); }catch(e){ if(typeof e.code==='string') localStorage.removeItem('bd-pay'); } }
   if(PAYC.enabled){ payReturn(); payRetry(); }
 
-  window.DuelOnline={spendPaid,nameTaken,claimName,freeName,ask,claim,watchAgain,fate,makeSave,restore,pay,dropPending,prepareKakao,send,open,accept,decline,cancel,checkDuels,isLocked,pushHero,loadBoard,redeem,giveCoupon,mercy,sendTo,declineId,setNoInvite,unblockAll};
+  window.DuelOnline={spendPaid,watchCoupons,nameTaken,claimName,freeName,ask,claim,watchAgain,fate,makeSave,restore,pay,dropPending,prepareKakao,send,open,accept,decline,cancel,checkDuels,isLocked,pushHero,loadBoard,redeem,giveCoupon,mercy,sendTo,declineId,setNoInvite,unblockAll};
   if(S.hero) pushHero(S.hero,true);
   pullSave();
   if(S.dropId){ S.pendingDuel=S.dropId; delete S.dropId; dropPending(); } // 지난 시즌에 보내 둔 결투장은 거둔다
@@ -614,7 +618,7 @@
   const match=/#(?:[^#]*&)?duel-id=([A-Za-z0-9]{20})/.exec(location.hash);
   if(match) open(match[1]);
   else checkDuels();
-  window.addEventListener('focus',checkDuels);
+  let focusAt=Date.now(); window.addEventListener('focus',()=>{ if(Date.now()-focusAt<60000) return; focusAt=Date.now(); checkDuels(); }); // 보낸 결투장은 watch가 실시간으로 받으니 가끔이면 된다
   // 보낸 결투장을 실시간으로 지켜봄: 상대가 수락·거절하면 새로고침 없이 바로 결과로 넘어감
   let watchId=null, unwatch=null, duelReady=false;
   async function watch(){
@@ -631,7 +635,9 @@
     }catch(error){ console.warn('결투장 지켜보기 실패',error); }
   }
   setInterval(()=>{ watch(); if(duelReady&&view!=='battle'&&!ui.duelId&&S.pendingDuel){ checkDuels(); } if(!S.pendingDuel) duelReady=false; },2000);
-  watch(); watchInbox(); watchCoupons();
+  watch(); // 전사가 없는 구경꾼은 서버를 읽지 않는다. 받은 결투장은 전사가 태어난 뒤부터, 쿠폰은 후원했거나 반나절에 한 번만 본다
+  const inboxT=setInterval(()=>{ if(S.hero){ clearInterval(inboxT); watchInbox(); } },1000); if(S.hero){ clearInterval(inboxT); watchInbox(); }
+  if(S.ask||(S.redeemed||[]).some(x=>/^AUTO/.test(x))||(S.hero&&Date.now()-(S.cpAt||0)>432e5)){ S.cpAt=Date.now(); saveState(); watchCoupons(); }
   setTimeout(async()=>{ if(S.pendingDuel&&!(await stillPending())) checkDuels(); },2500); // 예전에 묶인 결투장 풀기
   // 예전에 내가 죽인 상대들도 한 번 훑어서 명예의 전당에 '전사'로 표시
   setTimeout(async()=>{ if(S.retroDead2) return; try{ const db=await ready, uid=firebase.auth().currentUser.uid;

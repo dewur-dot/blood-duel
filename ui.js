@@ -103,6 +103,7 @@ render=function(){
   if(!S.hero&&['home','card','incoming'].includes(view)&&V5&&window.DuelOnline) setTimeout(prepNext,350);
   if(view!=='battle'&&S.pendingReplay){ S.pendingReplay=null; saveState(); }
   { const t=document.querySelector('.scats .sct.on'), c=t&&t.parentElement; if(c&&c.scrollWidth>c.clientWidth) c.scrollLeft=t.offsetLeft-c.offsetLeft-(c.clientWidth-t.offsetWidth)/2; }
+  if(view==='card'&&(ui.tab==='set'||(ui.tab==='shop'&&ui.scat==='name'))&&window.DuelOnline&&DuelOnline.watchCoupons) DuelOnline.watchCoupons(); // 쿠폰은 볼 일이 있을 때만 지켜본다
   if(view==='invite') warmInvite(300); // 카톡 카드를 미리 만들어 둔다
   if(view==='card'&&ui.tab==='shop'){ // 산 직후·골드 부족은 어디를 보고 있든 눈앞에 뜨게
     if(ui.askEquip){ const q=ui.askEquip; ui.askEquip=null; sheet(`<h2>${esc(q.name)}</h2><p>${fmtG(q.price)}로 샀다. 전사가 죽어도 네 것이다.</p><button class="btn primary" id="eqY">바로 장착</button><button class="linkbtn" data-x="1">나중에</button>`,(e,ov)=>{ if(e.target.id!=='eqY'||!S.hero) return; ov.remove(); if(q.k==='w') S.hero.weapon={...WEAPONS[q.i]}; else { const c=CLOTHES[q.i]; S.hero.outfit[c.slot]=c.id; } sync(S.hero,true); saveState(); SND.play('blade',.5); render(); }); SND.play('coin'); }
@@ -115,7 +116,7 @@ render=function(){
 /* ---------- 첫 화면: 전사가 없을 때 ---------- */
 homeView=function(){
   const last=S.yard[0], portal=`<button class="bigroll seal" data-act="roll" aria-label="전사로 태어나기"><img alt="" src="img/ui/seal.webp"><svg class="rune6" viewBox="0 0 100 100" aria-hidden="true"><path d="M50 20V80M50 52L28 27M50 52L72 27"/></svg></button><button class="cta" data-act="roll"><b>${last?'다시 태어난다':'전사로 태어난다'}</b></button>`;
-  return (isNew()?'':topbar())+`<section class="birth b5">${S.seasonNote?`<h1 class="ttl s5">시즌 ${SEASON.no}</h1><p class="ttls">세상이 다시 시작됐다. 모두 새 전사로 태어난다. ${SEASON.wipe?'골드와 물건도 처음부터다. 쓰지 않은 이름변경 쿠폰은 그대로다.':'골드와 산 물건은 그대로다.'}</p>`:isNew()?`<h1 class="ttl">피의 결투</h1><p class="ttls">전사로 태어나 친구에게 결투장을 던져라. 받으면 싸우고, 지면 죽는다.</p>`:last?`<p class="ttls"><b>${esc(last.name)}</b>, ${last.wins}킬을 남기고 쓰러졌다.<br>무기와 옷, 골드는 그대로 남아 있다.</p>`:''}${portal}${ui.revenge?`<p class="ttls">태어나는 대로 <b>${esc(ui.revenge.name)}</b>에게 복수할 수 있다.</p>`:''}${isNew()?`<button class="linkbtn" data-act="x-restore">하던 게임이 있다 (복구 코드)</button>`:''}</section>`;
+  return (isNew()?'':topbar())+`<section class="birth b5">${S.seasonNote?`<h1 class="ttl s5">시즌 ${SEASON.label||SEASON.no}</h1><p class="ttls">세상이 다시 시작됐다. 모두 새 전사로 태어난다. ${SEASON.wipe?'골드와 물건도 처음부터다. 쓰지 않은 이름변경 쿠폰은 그대로다.':'골드와 산 물건은 그대로다.'}</p>`:isNew()?`<h1 class="ttl">피의 결투</h1><p class="ttls">전사로 태어나 친구에게 결투장을 던져라. 받으면 싸우고, 지면 죽는다.</p>`:last?`<p class="ttls"><b>${esc(last.name)}</b>, ${last.wins}킬을 남기고 쓰러졌다.<br>무기와 옷, 골드는 그대로 남아 있다.</p>`:''}${portal}${ui.revenge?`<p class="ttls">태어나는 대로 <b>${esc(ui.revenge.name)}</b>에게 복수할 수 있다.</p>`:''}${isNew()?`<button class="linkbtn" data-act="x-restore">하던 게임이 있다 (복구 코드)</button>`:''}</section>`;
 };
 
 /* ---------- 결투 (홈) ---------- */
@@ -263,7 +264,7 @@ const rankSig=()=>hash5(rankAll().map(e=>e.id+e.kills+e.name+(e.flag||'')+JSON.s
 ui.rankRefresh=()=>{ const w=$('#rankw'); if(!w){ render(); return; } const s=rankSig(); if(w.dataset.s===s) return; w.dataset.s=s; w.innerHTML=rankBody(); };
 rankView=function(){
   const valh=ui.realm==='valh', tabs=`<div class="subt"><button class="${valh?'':'on'}" data-act="realm" data-r="live">살아있는 전사</button><button class="${valh?'on':''}" data-act="realm" data-r="valh">쓰러진 전설</button></div>`;
-  return topbar()+`<div class="sec"><h2>명예의 전당</h2><span>시즌 ${SEASON.no}${SEASON.since?`, ${SEASON.since} 시작`:''}</span></div>`+tabs+`<div id="rankw" data-s="${rankSig()}">${rankBody()}</div>`;
+  return topbar()+`<div class="sec"><h2>명예의 전당</h2><span>시즌 ${SEASON.label||SEASON.no}${SEASON.since?`, ${SEASON.since} 시작`:''}</span></div>`+tabs+`<div id="rankw" data-s="${rankSig()}">${rankBody()}</div>`;
 };
 views.rank=()=>rankView();
 

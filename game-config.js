@@ -3,7 +3,8 @@ window.BLOOD_DUEL_CONFIG = {
   // 시즌. no 를 올리면 다음에 게임을 열 때 모든 전사가 새로 태어난다 (골드·물건·쿠폰·맞수는 유지).
   // firestore.rules 에 heroes<번호> 칸도 함께 만들어야 한다. start 는 시즌 시작 시각(밀리초).
   // wipe 가 true 면 골드·물건·맞수까지 모두 처음으로 (쓰지 않은 이름변경 쿠폰만 남는다). 지우기 전 기록은 그 기기에 따로 보관한다.
-  season: { no: 4, start: 1798617782996, since: '2026.12.30', wipe: true },
+  // no 는 저장 칸 번호, label 은 화면에 보이는 시즌 번호 (2026-12-30: 리셋하고 화면은 시즌 3으로 다시 시작)
+  season: { no: 4, label: 3, start: 1798617782996, since: '2026.12.30', wipe: true },
   features: {
     war: false,        // 전쟁터 (배 → 상륙 → 난전 → 적장)
     valhalla: false,   // 발할라 연회장 + 부활의 제단
