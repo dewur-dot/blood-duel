@@ -93,8 +93,8 @@ function skirtPos(P){ const R=H.rest, V=[...new Set(H.src)], my=(a,b)=>{ let s=0
     for(let i=0;i<=SKN;i++){ const a=i/SKN*6.28318, dx=Math.sin(a), dz=Math.cos(a); let r=0; for(const v of band){ const x=P[v*3],z=P[v*3+2]-cz; const d=(x*dx+z*dz)-.55*Math.abs(x*dz-z*dx); if(d>r) r=d; } rr.push(r); }
     for(let i=0;i<=SKN;i++){ let r=0; for(let q=-2;q<=2;q++) r+=rr[(i+q+SKN)%SKN]/5; r=Math.max(r+.13,prev[i]*(j?1.004:0)); prev[i]=r; const a=i/SKN*6.28318, f=1+u*u*.035*Math.sin(a*11+.6)+u*.03, o=(j*(SKN+1)+i)*3; O[o]=Math.sin(a)*r*f; O[o+1]=y+(j===SKR-1?.05*Math.sin(a*7+1):0); O[o+2]=cz+Math.cos(a)*r*f; } }
   return O; }
-function skirt(P){ const n=(SKN+1)*SKR, J=new Uint16Array(n*4), W=new Float32Array(n*4), I=[], uv=new Float32Array(n*2), S=Uint32Array.from({length:n},(_,i)=>i), b=H.bi;
-  for(let j=0;j<SKR;j++) for(let i=0;i<=SKN;i++){ const v=j*(SKN+1)+i, u=j/(SKR-1), s=Math.sin(i/SKN*6.28318), k=Math.min(.82,Math.max(0,(u-.12)*1.05)), l=.5+.5*Math.max(-1,Math.min(1,s*1.9)); J.set([b.pelvis,b.thigh_l,b.thigh_r,0],v*4); W.set([1-k,k*l,k*(1-l),0],v*4); uv[v*2]=i/SKN*6; uv[v*2+1]=-u*2.4; if(j&&i){ const a=v-1,c=v-SKN-1,d=c-1; I.push(d,a,c,c,a,v); } }
+function skirt(P,sit){ const n=(SKN+1)*SKR, J=new Uint16Array(n*4), W=new Float32Array(n*4), I=[], uv=new Float32Array(n*2), S=Uint32Array.from({length:n},(_,i)=>i), b=H.bi;
+  for(let j=0;j<SKR;j++) for(let i=0;i<=SKN;i++){ const v=j*(SKN+1)+i, u=j/(SKR-1), s=Math.sin(i/SKN*6.28318), k=sit?Math.min(1,Math.max(0,(u-.05)*3.2)):Math.min(.82,Math.max(0,(u-.12)*1.05)), l=.5+.5*Math.max(-1,Math.min(1,s*1.9)); J.set([b.pelvis,b.thigh_l,b.thigh_r,0],v*4); W.set([1-k,k*l,k*(1-l),0],v*4); uv[v*2]=i/SKN*6; uv[v*2+1]=-u*2.4; if(j&&i){ const a=v-1,c=v-SKN-1,d=c-1; I.push(d,a,c,c,a,v); } }
   const idx=Uint32Array.from(I), G=geom(skirtPos(P),J,W,S,uv,idx); G.userData.re={f:skirtPos,S,I:idx}; return G; }
 function vnormals(P){ const N=new Float32Array(P.length), s=H.src, ix=H.idx; for(let i=0;i<ix.length;i+=3){ const a=s[ix[i]]*3,b=s[ix[i+1]]*3,c=s[ix[i+2]]*3; const ux=P[b]-P[a],uy=P[b+1]-P[a+1],uz=P[b+2]-P[a+2],vx=P[c]-P[a],vy=P[c+1]-P[a+1],vz=P[c+2]-P[a+2],x=uy*vz-uz*vy,y=uz*vx-ux*vz,z=ux*vy-uy*vx; for(const q of [a,b,c]){ N[q]+=x; N[q+1]+=y; N[q+2]+=z; } } for(let i=0;i<N.length;i+=3){ const l=Math.hypot(N[i],N[i+1],N[i+2])||1; N[i]/=l; N[i+1]/=l; N[i+2]/=l; } return N; }
 
@@ -147,7 +147,7 @@ export async function buildFighter(h,opt={}){
     if(!vo.noU&&F&&(!topS||topS.kind==='vest')){
       // 어깨까지 덮는 민소매 겉옷 + 골반을 감싸는 치마폭 + 새끼줄 허리띠. 목둘레와 진동은 박음질 단으로 마감
       addSkin(shell(P,N,{pick:(x,y,z)=>y>.7&&y<6.1&&Math.abs(x)<2.45,t:topS?.05:.115,tile:1.1,soft:topS?0:12,fit:1}),hem(cl(),'max(max(1.15-r.y,ax-(1.62-smoothstep(3.4,4.6,r.y)*.12+smoothstep(4.7,5.4,r.y)*.12)),(r.y-(r.z>.2?4.72:5.0)-pow(ax/.86,4.)*.62)*.9)'));
-      if(!botS){ const G=skirt(P,heads); addSkin(G,tmat('cloth',uw,{rough:.95,bump:2.2,side:THREE.DoubleSide})); if(!topS) addSkin(shell(P,N,{pick:(x,y,z)=>y>.7&&y<2.2&&Math.abs(x)<2.2,t:.2,tile:.7,soft:20}),hem(hide('#4a3222'),'max(1.32-r.y,r.y-1.56)')); } }
+      if(!botS){ const G=skirt(P,opt.sit); addSkin(G,tmat('cloth',uw,{rough:.95,bump:2.2,side:THREE.DoubleSide})); if(!topS) addSkin(shell(P,N,{pick:(x,y,z)=>y>.7&&y<2.2&&Math.abs(x)<2.2,t:.2,tile:.7,soft:20}),hem(hide('#4a3222'),'max(1.32-r.y,r.y-1.56)')); } }
   }
   if(vo.boots||(botS&&botS.kind==='pants'&&botS.tier>=5)||(topS&&topS.tier>=6)) await putItem('rehmanpolanski_viking_boots',it=>texMat(it,null));
   if(vo.fur) addSkin(shell(P,N,{pick:(x,y,z)=>y>3.9&&y<6.1&&Math.abs(x)<2.6,t:(x,y,z)=>.42+.16*Math.sin(x*21+z*9)*Math.cos(y*17),tile:.7}),cut(tmat('fur',g.furC||'#6E6256',{rough:1,bump:6,side:THREE.DoubleSide}),'r.y<4.5+n*.5||r.y>5.85+n*.1||ax>2.15+n*.3||(r.z>.7&&ax<.16+n*.2)'));
@@ -201,7 +201,7 @@ export async function buildFighter(h,opt={}){
   body.scale.setScalar(1/(ymax-ymin)); body.position.y=0;
   const leg=Math.abs(heads[H.bi.thigh_l][1]-heads[H.bi.foot_l][1]);
   await Promise.all(waits.map(p=>p.catch(()=>null)));
-  const out={extra,stumps,tintOf:n=>{ const c=new THREE.Color(SKINT[(n||3)-1]); return new THREE.Color(Math.pow(c.r/av[0],.72),Math.pow(c.g/av[1],.72),Math.pow(c.b/av[2],.72)); },eyeTex:c=>tex(eyeT(c)),root,body,bones:B,bone,heads,skel,skin,u,wpn,head,k,leg,ymin,ymax,H:ymax-ymin,F,stump,meshes,h,radius:{pelvis:.95,spine_03:.95,head:.95,foot_l:Math.max(.4,heads[H.bi.foot_l][1]-ymin),ball_l:Math.max(.2,heads[H.bi.ball_l][1]-ymin)},
+  const out={extra,stumps,tintOf:n=>{ const c=new THREE.Color(SKINT[(n||3)-1]); return new THREE.Color(Math.pow(c.r/av[0],.72),Math.pow(c.g/av[1],.72),Math.pow(c.b/av[2],.72)); },eyeTex:c=>tex(eyeT(c)),root,body,bones:B,bone,boneIndex:n=>H.bi[n],heads,skel,skin,u,wpn,head,k,leg,ymin,ymax,H:ymax-ymin,F,stump,meshes,h,radius:{pelvis:.95,spine_03:.95,head:.95,foot_l:Math.max(.4,heads[H.bi.foot_l][1]-ymin),ball_l:Math.max(.2,heads[H.bi.ball_l][1]-ymin)},
     dispose(){ meshes.forEach(m=>{ m.geometry.dispose(); m.material.dispose(); }); skel.dispose&&skel.dispose(); body.traverse(o=>{ if(o.isMesh&&!o.isSkinnedMesh){ o.geometry.dispose(); o.material.dispose&&o.material.dispose(); } }); }};
   return out;
 }

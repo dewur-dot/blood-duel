@@ -100,6 +100,27 @@ service cloud.firestore {
       allow get: if request.auth != null;
       allow list: if request.auth != null && (resource.data.uid == request.auth.uid || isAdmin());
       allow create: if isAdmin();
+      // 운영자가 나눠 주려고 미리 정한 이름변경 쿠폰 10장 (2026-12-30). 코드의 지문만 적어 두고, 정해진 내용으로 한 번만 만들 수 있다
+      allow create: if request.auth != null
+        && hashing.sha256(code).toHexString().lower() in [
+          'bb043ccbc0947cf2f518b442388183479a66a67cf9cda5f79bfb8e6f5da952a0',
+          '7af988fd6772a7ecf3f3a9cf41691c808768cc98b7442484a64b62a5437fb283',
+          'd4855801aaa65a6a8331fca3503b8495facce7343183ceb298da9f7ced0256ed',
+          'b10c2bc2c582145a56d5e2da4dc538337331d7104ea221e66a4c93106abe0b2e',
+          '664e05772ca1f8b1e14350c1f25693789dbac54933d628f3a54507f162fb632f',
+          'ec116fe27721a0062b75978dd1f40ccb1b4a3a78ffc5b5b3a6c2b0d567696628',
+          '6796ebb6a949dc98afc3948583e7ed839b4d5e7c7ebaad24495b81dae5dea9c0',
+          'f3b3ff5e7c1c1d2e9c5ec0a75486dd3c5bcbd812290a7dfcb2b99ac66c107b2f',
+          'd50f330411945eb2952afc0d0923afec042e92ed19c0d4a05967f116c0a6bf16',
+          '8ee19f356dccb5752fed7f8e740f3a4e889785b31f0032f53d29d0ca776fbcc0'
+        ]
+        && request.resource.data.keys().hasOnly(['uid', 'donationId', 'gold', 'rename', 'note', 'redeemedBy', 'createdAt'])
+        && request.resource.data.uid == ''
+        && request.resource.data.donationId == 'event'
+        && request.resource.data.gold == 0
+        && request.resource.data.rename == 1
+        && request.resource.data.note == ''
+        && request.resource.data.redeemedBy == null;
       // 이름변경권: 내 신청에 입금 기록이 생겼을 때만, 신청 하나에 한 장
       allow create: if request.auth != null
         && request.resource.data.keys().hasOnly(['uid', 'to', 'donationId', 'ask', 'gold', 'rename', 'redeemedBy', 'createdAt'])

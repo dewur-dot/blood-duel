@@ -37,13 +37,14 @@ function vis5(h){
 if(V5){ BDE.vis=vis5; bustCanvas=(h,w,hh)=>BDE.bust(h,w,hh); }
 
 /* ---------- 3D 그림 칸 ---------- */
+ui.nameGift=true;
 const E3=new Map(); let E3N=0;
 const TH=new Map(); // 작은 초상화는 한 번 그려서 그림으로 보관
 const heroKey=(h,m,dead)=>m+(dead?'x':'')+JSON.stringify([h.id||h.name,h.g,h.outfit||{},h.weapon&&h.weapon.kind]);
 function e3(h,mode,o={}){
   if(!V5) return mode==='idle'||mode==='birth'?`<div class="old2d">${fig3d(h,o.dead,300,'idle')}</div>`:drawPortrait(Object.assign({},h,{flag:''}),!!o.dead);
   const k=heroKey(h,mode,o.dead), id='e'+(++E3N);
-  if(mode==='thumb'&&TH.has(k)) return `<img class="e3d ready" alt="" src="${TH.get(k)}">`;
+  if(mode==='thumb'){ if(TH.has(k)) return `<img class="e3d ready" alt="" src="${TH.get(k)}">`; const n=TK.has(k)?TK.get(k):(TK.set(k,'t'+TK.size),TK.get(k)); if(!TQ.some(x=>x.k===k)) TQ.push({k,n,h,dead:!!o.dead}); thumbRun(); return `<img class="e3d ready" alt="" data-th="${n}" src="${BLANK}">`; }
   E3.set(id,{h,mode,k,dead:!!o.dead,static:!!o.static}); return `<canvas class="e3d" data-e="${id}"${o.id?` id="${o.id}"`:''} aria-label="${esc(h.name||'전사')}"></canvas><span class="ldg">${mode==='thumb'?'':'전사를 부르는 중…'}</span>`;
 }
 function mount5(keep){
@@ -54,7 +55,12 @@ function mount5(keep){
       onShout:()=>{ SND.play('cheer',.7); const b=cv.closest('.dhs'); if(b){ b.classList.remove('shout'); void b.offsetWidth; b.classList.add('shout'); } }}); });
   E3.clear();
 }
-setInterval(()=>{ document.querySelectorAll('canvas.e3d').forEach(cv=>{ const v=cv._s; if(v&&v.mode==='thumb'&&v.drawn&&!cv._sv){ cv._sv=1; try{ TH.set(cv._k,cv.toDataURL('image/webp',.86)); if(TH.size>120) TH.delete(TH.keys().next().value); }catch(e){} } }); },700);
+/* 작은 얼굴 그림: 뒤에서 한 명씩 그려 그림 파일로 바꿔 끼운다. 화면에 그림판을 여러 개 두지 않아 깜박이지 않는다 */
+const TK=new Map(), TQ=[], BLANK='data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=='; let thOn=false;
+async function thumbRun(){ if(thOn) return; thOn=true; await new Promise(r=>setTimeout(r,120));
+  while(TQ.length){ if(view==='battle'||view==='rolling'||BDE.studio.paused||ui.throneBusy||document.hidden){ await new Promise(r=>setTimeout(r,500)); continue; }
+    const q=TQ.shift(); const els=()=>document.querySelectorAll(`img[data-th="${q.n}"]`); if(!els().length) continue; let s=null; try{ s=await BDE.thumb(q.h,q.dead); }catch(e){ console.warn('얼굴 그리기 실패',e); } if(!s) continue;
+    TH.set(q.k,s); if(TH.size>140) TH.delete(TH.keys().next().value); els().forEach(x=>{ x.src=s; x.removeAttribute('data-th'); }); await new Promise(r=>setTimeout(r,70)); } thOn=false; }
 
 /* ---------- 공통 틀 ---------- */
 const IC={
@@ -100,6 +106,8 @@ render=function(){
   if(view==='card'&&ui.tab==='shop'){ // 산 직후·골드 부족은 어디를 보고 있든 눈앞에 뜨게
     if(ui.askEquip){ const q=ui.askEquip; ui.askEquip=null; sheet(`<h2>${esc(q.name)}</h2><p>${fmtG(q.price)}로 샀다. 전사가 죽어도 네 것이다.</p><button class="btn primary" id="eqY">바로 장착</button><button class="linkbtn" data-x="1">나중에</button>`,(e,ov)=>{ if(e.target.id!=='eqY'||!S.hero) return; ov.remove(); if(q.k==='w') S.hero.weapon={...WEAPONS[q.i]}; else { const c=CLOTHES[q.i]; S.hero.outfit[c.slot]=c.id; } sync(S.hero,true); saveState(); SND.play('blade',.5); render(); }); SND.play('coin'); }
     else if(/모자라다/.test(ui.msg||'')){ const m=ui.msg; ui.msg=''; sheet(`<h2>골드가 모자라다</h2><p>${esc(m.replace(/ 더 죽이고 와라\.$/,''))}</p><p>골드는 결투에서 이기거나 진 상대를 살려주면 얻는다.</p><button class="btn" data-x="1">닫기</button>`); } }
+  if(S.gotName&&S.hero&&!quiet&&view!=='incoming'&&!document.querySelector('.sheet5')){ const n=S.gotName; S.gotName=0; saveState(); // 쿠폰이 들어오면 바로 쓰러 가게
+    sheet(`<h2>이름변경 쿠폰이 도착했어요!</h2><p>쿠폰 ${n}장이 들어왔어요. 지금 가진 쿠폰은 모두 ${S.renameT||0}장이에요.</p><button class="cta" id="nmGo"><b>이름 바꾸러 가기</b></button><button class="linkbtn" data-x="1">나중에</button>`,(e,ov)=>{ if(!e.target.closest('#nmGo')) return; ov.remove(); ui.notice=''; ui.msg=ui.nameMsg=''; view='card'; ui.tab='shop'; ui.scat='name'; render(); const f=$('#nameInput'); if(f){ f.scrollIntoView({block:'center'}); f.focus(); } }); }
   if(view==='battle'){ ui.b3=null; ui.brk={}; try{ window.scrollTo(0,0); }catch(e){} play(); }
 };
 
@@ -228,12 +236,26 @@ cardView=function(){
 views.card=views.home=()=>cardView();
 
 /* ---------- 명예의 전당 ---------- */
+/* 1~3등은 왕좌에 앉은 모습(3D 장면 한 장), 4등부터는 줄로 */
+const THR=new Map(); // 같은 세 사람이면 다시 그리지 않는다
+const thrKey=l=>l.map(e=>heroKey(e,'thr',!e.alive)).join('|');
+async function throneRun(l){ const k=thrKey(l); if(THR.has(k)||ui.throneBusy) return; ui.throneBusy=true; let s=null;
+  try{ if(BDE.studio.paused) BDE.studio.resume(); const cv=await BDE.thrones(l.map(e=>({h:e,dead:!e.alive})),1080,880); s=cv.toDataURL('image/webp',.9); }catch(e){ console.warn('왕좌 그리기 실패',e); } ui.throneBusy=false; THR.set(k,s||''); if(THR.size>6) THR.delete(THR.keys().next().value);
+  const im=$('#thrImg'); if(view==='rank'&&im&&im.dataset.k===hash5(k)){ if(s){ im.onload=()=>im.classList.add('on'); im.src=s; } } else if(view==='rank'){ const t=rankTop(); if(t.length) throneRun(t); } }
+const hash5=s=>{ let h=5381; for(let i=0;i<s.length;i++) h=(h*33^s.charCodeAt(i))>>>0; return h.toString(36); };
+const rankAll=()=>{ const valh=ui.realm==='valh', all=ui.season===1&&FT.season1?(ui.board1||[]):boardList(); return all.filter(e=>valh?!e.alive:e.alive).slice(0,30); }, rankTop=()=>rankAll().slice(0,3);
+function rankBody(){
+  const list=rankAll(), myId=S.hero&&S.hero.id, top=list.slice(0,3); if(!list.length) return `<p class="note center">${ui.boardErr?'명부를 불러오지 못했다. 인터넷을 확인해라.':ui.board?'아직 아무도 없다.':'명부를 펼치는 중…'}</p>`;
+  const seat=i=>{ const e=top[i]; return e?`<button class="seat6 s${i+1}" data-act="detail" data-id="${e.id}"><i>${i+1}</i><b class="${winCls(e.kills)}">${esc(e.name)}</b><span>${e.flag?flagSvg(e.flag,'flgrow'):''}${e.kills}킬${e.id===myId?', 나':''}</span></button>`:`<div class="seat6 none s${i+1}"><i>${i+1}</i><b>빈 왕좌</b></div>`; };
+  const k=thrKey(top), im=V5?`<div class="thr6"><img id="thrImg" alt="왕좌에 앉은 1등, 2등, 3등" data-k="${hash5(k)}" class="${THR.get(k)?'on':''}" src="${THR.get(k)||BLANK}">${[1,0,2].map(i=>top[i]?`<button class="hit6" data-act="detail" data-id="${top[i].id}" aria-label="${esc(top[i].name)} 자세히 보기"></button>`:'<span></span>').join('')}</div>`:`<div class="thr6 flat">${[1,0,2].map(i=>top[i]?`<div>${drawPortrait(Object.assign({},top[i],{flag:''}),!top[i].alive)}</div>`:'<span></span>').join('')}</div>`;
+  const rows=list.slice(3).map((e,i)=>`<button class="rrow${e.id===myId?' me':''}" data-act="detail" data-id="${e.id}"><span class="rk">${i+4}</span><span class="pt">${e3(e,'thumb',{dead:!e.alive})}</span><span class="rf">${e.flag?flagSvg(e.flag,'flgrow'):'<i class="noflag"></i>'}</span><span class="rn"><b class="${winCls(e.kills)}">${esc(e.name)}</b><em>${esc(e.nick||'')}${e.id===myId?', 나':''}</em></span><span class="rkl"><b>${e.kills}</b>킬</span></button>`).join('');
+  if(V5) setTimeout(()=>{ if(view==='rank') throneRun(top); },60); return `<section class="pod6">${im}<div class="seats6">${seat(1)}${seat(0)}${seat(2)}</div></section><section class="rank5">${rows}</section>`; }
+// 명부가 도착했을 때: 바뀐 게 없으면 그대로 두고, 바뀌었으면 명단만 갈아 끼운다 (화면 전체를 다시 그리면 번쩍인다)
+const rankSig=()=>hash5(rankAll().map(e=>e.id+e.kills+e.name+(e.flag||'')+JSON.stringify([e.outfit,e.weapon&&e.weapon.kind])).join('|')+(ui.realm||'')+(ui.boardErr?1:0)+(ui.board?1:0));
+ui.rankRefresh=()=>{ const w=$('#rankw'); if(!w){ render(); return; } const s=rankSig(); if(w.dataset.s===s) return; w.dataset.s=s; w.innerHTML=rankBody(); };
 rankView=function(){
-  const valh=ui.realm==='valh', all=ui.season===1&&FT.season1?(ui.board1||[]):boardList();
-  const list=all.filter(e=>FT.valhalla?(valh?!e.alive:e.alive):valh?!e.alive:e.alive).slice(0,30), myId=S.hero&&S.hero.id;
-  const tabs=`<div class="subt"><button class="${valh?'':'on'}" data-act="realm" data-r="live">살아있는 전사</button><button class="${valh?'on':''}" data-act="realm" data-r="valh">쓰러진 전설</button></div>`;
-  const rows=list.map((e,i)=>`<button class="rrow${e.id===myId?' me':''}${i<3?' t'+(i+1):''}" data-act="detail" data-id="${e.id}"><span class="rk">${i+1}</span><span class="pt">${e3(e,'thumb',{dead:!e.alive})}</span><span class="rf">${e.flag?flagSvg(e.flag,'flgrow'):'<i class="noflag"></i>'}</span><span class="rn"><b class="${winCls(e.kills)}">${esc(e.name)}</b><em>${esc(e.nick||'')}${e.id===myId?' · 나':''}</em></span><span class="rkl"><b>${e.kills}</b>킬</span></button>`).join('');
-  return topbar()+`<div class="sec"><h2>명예의 전당</h2><span>시즌 ${SEASON.no}${SEASON.since?` · ${SEASON.since} 시작`:''}</span></div>`+tabs+`<section class="rank5">${rows||`<p class="note center">${ui.boardErr?'명부를 불러오지 못했다. 인터넷을 확인해라.':ui.board?'아직 아무도 없다.':'명부를 펼치는 중…'}</p>`}</section>`;
+  const valh=ui.realm==='valh', tabs=`<div class="subt"><button class="${valh?'':'on'}" data-act="realm" data-r="live">살아있는 전사</button><button class="${valh?'on':''}" data-act="realm" data-r="valh">쓰러진 전설</button></div>`;
+  return topbar()+`<div class="sec"><h2>명예의 전당</h2><span>시즌 ${SEASON.no}${SEASON.since?`, ${SEASON.since} 시작`:''}</span></div>`+tabs+`<div id="rankw" data-s="${rankSig()}">${rankBody()}</div>`;
 };
 views.rank=()=>rankView();
 

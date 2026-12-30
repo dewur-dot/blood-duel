@@ -429,7 +429,7 @@
         list.push({id:doc.id,name:h.name,flag:h.flag||'',nick:h.nick,g:h.g,st:h.st,cm:h.cm,kg:h.kg,outfit:h.outfit,weapon:h.weapon,tags:h.tags,kills:Math.max(0,d.kills|0),alive:d.alive!==false,uid:d.uid||''}); });
       if(old){ ui.board1=list; ui.board1Err=false; } else { ui.board=list; ui.boardErr=false; }
     }catch(error){ console.warn('랭킹 불러오기 실패',error&&error.code||error); if(old) ui.board1Err=true; else ui.boardErr=true; }
-    if(view==='rank') render();
+    if(view==='rank'){ if(ui.rankRefresh) ui.rankRefresh(); else render(); }
   }
   /* 후원 보상 코드: 서버에서 한 번만 쓸 수 있게 확인 */
   async function redeem(code){
@@ -447,7 +447,7 @@
       });
       const g=Math.max(0,data.gold|0), r=data.rename===true?1:Math.max(0,data.rename|0);
       S.gold=(S.gold||0)+g; S.renameT=(S.renameT||0)+r; S.redeemed=(S.redeemed||[]).concat(code).slice(-50); saveState();
-      ui.rmsg=`받았다. ${[g?`+${g.toLocaleString('ko-KR')} 골드`:'',r?`이름변경 쿠폰 +${r}장`:''].filter(Boolean).join(', ')}`; if(data.donationId==='pay') ui.notice=`후원 고맙습니다! ${ui.rmsg}`; ui.coupons=(ui.coupons||[]).filter(c=>c.id!==code); cloudPush(true); render();
+      ui.rmsg=`받았다. ${[g?`+${g.toLocaleString('ko-KR')} 골드`:'',r?`이름변경 쿠폰 +${r}장`:''].filter(Boolean).join(', ')}`; if(data.donationId==='pay') ui.notice=`후원 고맙습니다! ${ui.rmsg}`; ui.coupons=(ui.coupons||[]).filter(c=>c.id!==code); if(r){ S.gotName=(S.gotName||0)+r; saveState(); if(ui.nameGift) ui.notice=''; } cloudPush(true); render();
     }catch(error){
       show(error.message==='no-code'?'그런 코드는 없다.':error.message==='used'?'이미 누군가 써버린 코드다.':reason(error));
     }
