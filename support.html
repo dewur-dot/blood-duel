@@ -102,6 +102,7 @@ body.adm .pub{display:none}
     <div class="list" id="pending"><p class="note">불러오는 중…</p></div>
     <h2 style="margin-top:16px">이름변경권 1,000원 신청</h2>
     <p class="note">아이폰 단축어가 입금 알림을 받으면 저절로 지급된다. 입금자명을 틀리게 적은 사람은 통장을 확인하고 직접 눌러 준다.</p>
+    <label for="askQ">고유번호로 찾기 (환불 메일을 받았을 때)</label><div style="display:grid;grid-template-columns:1fr auto;gap:8px;margin-bottom:10px"><input id="askQ" maxlength="7" placeholder="BD12345" autocomplete="off" autocapitalize="characters"><button class="btn small" id="askGo" type="button">찾기</button></div><div class="list" id="askHit"></div>
     <div class="list" id="asks"><p class="note">불러오는 중…</p></div>
     <h2 style="margin-top:16px">쿠폰 직접 만들기</h2>
     <p class="note">이벤트나 선물용으로 아무 신청 없이 쿠폰을 만듭니다. 만든 코드를 상대에게 보내면 게임의 설정 화면에서 한 번 쓸 수 있습니다.</p>
@@ -120,7 +121,7 @@ body.adm .pub{display:none}
 <script src="https://www.gstatic.com/firebasejs/12.19.0/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore-compat.js"></script>
 <script src="./firebase-config.js"></script>
-<script src="./support-config.js?v=12291800"></script>
+<script src="./support-config.js?v=12301820"></script>
 <script>
 (function(){
   'use strict';
@@ -192,13 +193,26 @@ body.adm .pub{display:none}
       loadAdminExtra();
     }catch(e){ fail($('#pending'),e); }
   }
+  // 후원 한 건의 상태: 입금됐는지, 쿠폰을 썼는지, 환불할 수 있는지
+  function askRow(x,paid,c){ const at=c&&c.createdAt&&c.createdAt.seconds*1000, old=at&&Date.now()-at>7*864e5; let st,btn='';
+    if(!paid&&!c){ st='입금 기록 없음'; btn=`<button class="btn small" data-pay="${esc(x.id)}" type="button">입금 확인</button>`; }
+    else if(!c) st='입금됨. 손님이 게임을 열면 쿠폰을 받는다 (아직 안 받음, 환불 가능)';
+    else if(c.refundedAt) st=`환불 처리함 (${ts(c.refundedAt)})`;
+    else if(c.usedAt) st=`쿠폰으로 이름을 바꿈 (${ts(c.usedAt)}), 환불 안 됨`;
+    else { st=old?'쿠폰 안 씀. 받은 지 7일이 지남':'쿠폰 안 씀, 환불 가능'; btn=`<button class="btn small" data-rf="${esc(x.id)}" type="button">환불 처리</button>`; }
+    return `<div class="row" style="grid-template-columns:1fr auto"><span class="who"><b>${esc(x.id)}</b><em>${ts(x.createdAt)} · ${esc(x.name||'')} · 1,000원</em><em>${st}</em></span>${btn}</div>`; }
+  function askActs(el){
+    el.querySelectorAll('[data-pay]').forEach(b=>b.onclick=async()=>{ b.disabled=true; try{ await db.collection('pays').doc(b.dataset.pay).set({by:uid}); $('#askHit').innerHTML=''; loadAsks(); }catch(e){ console.error(e); b.disabled=false; alert('처리하지 못했습니다.'); } });
+    el.querySelectorAll('[data-rf]').forEach(b=>b.onclick=async()=>{ if(!b.dataset.sure){ b.dataset.sure=1; b.textContent='돈을 보냈다, 쿠폰 거두기'; return; } b.disabled=true; try{ await db.collection('codes').doc('AUTO'+b.dataset.rf).update({refundedAt:firebase.firestore.FieldValue.serverTimestamp()}); $('#askHit').innerHTML=''; loadAsks(); }catch(e){ console.error(e); b.disabled=false; alert('처리하지 못했습니다.'); } }); }
   async function loadAsks(){
     const el=$('#asks'); if(!el) return;
-    try{ const [as,ps]=await Promise.all([db.collection('asks').orderBy('createdAt','desc').limit(40).get(),db.collection('pays').limit(500).get()]); const paid={}; ps.forEach(d=>paid[d.id]=1); const l=[]; as.forEach(d=>l.push(Object.assign({id:d.id},d.data())));
-      el.innerHTML=l.length?l.map(x=>`<div class="row" style="grid-template-columns:1fr auto"><span class="who"><b>${esc(x.id)}</b><em>${ts(x.createdAt)} · ${esc(x.name||'')}</em></span>${paid[x.id]?'<span class="tag ok">지급됨</span>':`<button class="btn small" data-pay="${esc(x.id)}" type="button">입금 확인</button>`}</div>`).join(''):'<p class="note">아직 신청이 없다.</p>';
-      el.querySelectorAll('[data-pay]').forEach(b=>b.onclick=async()=>{ b.disabled=true; try{ await db.collection('pays').doc(b.dataset.pay).set({by:uid}); loadAsks(); }catch(e){ console.error(e); b.disabled=false; alert('처리하지 못했습니다.'); } });
+    try{ const [as,ps,cs]=await Promise.all([db.collection('asks').orderBy('createdAt','desc').limit(40).get(),db.collection('pays').limit(500).get(),db.collection('codes').where('donationId','==','pay').limit(500).get()]); const paid={}, co={}, l=[]; ps.forEach(d=>paid[d.id]=1); cs.forEach(d=>co[d.id]=d.data()); as.forEach(d=>l.push(Object.assign({id:d.id},d.data())));
+      el.innerHTML=l.length?l.map(x=>askRow(x,paid[x.id],co['AUTO'+x.id])).join(''):'<p class="note">아직 신청이 없다.</p>'; askActs(el);
     }catch(e){ fail(el,e); }
   }
+  $('#askGo').onclick=async()=>{ const h=$('#askHit'), n=($('#askQ').value.match(/[0-9]{5}/)||[])[0]; if(!n){ h.innerHTML='<p class="note">BD 뒤에 숫자 5개를 적어라.</p>'; return; } const id='BD'+n; h.innerHTML='<p class="note">찾는 중…</p>';
+    try{ const [a,p,c]=await Promise.all([db.collection('asks').doc(id).get(),db.collection('pays').doc(id).get(),db.collection('codes').doc('AUTO'+id).get()]); if(!a.exists&&!p.exists){ h.innerHTML=`<p class="note">${id}번은 신청한 적이 없는 번호다. 손님에게 번호를 다시 물어봐라.</p>`; return; }
+      h.innerHTML=askRow(Object.assign({id},a.exists?a.data():{name:'신청 기록 없음'}),p.exists,c.exists?c.data():null); askActs(h); }catch(e){ fail(h,e); } };
   async function loadAdminExtra(){ loadAsks();
     try{ const [dn,rj,cs]=await Promise.all([db.collection('donations').where('status','==','done').limit(300).get(),db.collection('donations').where('status','==','rejected').limit(100).get(),db.collection('codes').limit(300).get()]);
       const l=[]; dn.forEach(d=>l.push(Object.assign({id:d.id},d.data()))); rj.forEach(d=>l.push(Object.assign({id:d.id},d.data())));

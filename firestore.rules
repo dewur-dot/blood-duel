@@ -136,8 +136,18 @@ service cloud.firestore {
         && exists(/databases/$(database)/documents/pays/$(request.resource.data.ask));
       allow update: if request.auth != null
         && resource.data.redeemedBy == null
+        && !('refundedAt' in resource.data)
         && request.resource.data.redeemedBy == request.auth.uid
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['redeemedBy', 'redeemedAt']);
+      // 후원 쿠폰으로 이름을 바꾸면 받은 사람이 '씀'으로 표시 (환불할 수 있는지 운영자가 확인하는 근거)
+      allow update: if request.auth != null
+        && resource.data.redeemedBy == request.auth.uid
+        && !('usedAt' in resource.data)
+        && request.resource.data.usedAt == request.time
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['usedAt']);
+      // 환불했다는 표시: 운영자만
+      allow update: if isAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['refundedAt']);
       allow delete: if isAdmin();
     }
 

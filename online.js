@@ -421,15 +421,19 @@
     },alive?1200:0);
   }
   // 시즌 2 = heroes2, 시즌 1 기록은 heroes 컬렉션에 따로 보관 (읽기 전용)
+  // 무료 한도(하루 5만 번 읽기)를 아낀다: 보고 있는 쪽(살아있는/쓰러진)만 40명씩, 2분 안에는 다시 읽지 않는다
+  const boardAt={}, boardPart={};
   async function loadBoard(season){
-    const old=season===1;
+    const old=season===1, live=ui.realm!=='valh';
+    if(!old&&Date.now()-(boardAt[live]||0)<120000&&ui.board) return;
     try{
       const db=await boardReady;
-      const qs=await (!old&&HC===OLDC&&SEASON.start?db.collection(HC).where(firebase.firestore.FieldPath.documentId(),'>=',SEASON.start.toString(36)).limit(400):db.collection(old?'heroes':HC).orderBy('kills','desc').limit(200)).get(); // 현생·발할라로 나눠 보여주려고 넉넉히
+      let part=null; if(!old&&HC!==OLDC) try{ part=await db.collection(HC).where('alive','==',live).orderBy('kills','desc').limit(40).get(); }catch(e){ if(!e||e.code!=='failed-precondition') throw e; console.warn('색인이 아직 없다. 통째로 읽는다'); }
+      const qs=part||await (!old&&HC===OLDC&&SEASON.start?db.collection(HC).where(firebase.firestore.FieldPath.documentId(),'>=',SEASON.start.toString(36)).limit(400):db.collection(old?'heroes':HC).orderBy('kills','desc').limit(200)).get(); // 현생·발할라로 나눠 보여주려고 넉넉히
       const list=[];
       qs.forEach(doc=>{ if(!old&&HC===OLDC&&bornAt(doc.id)<SEASON.start) return; const d=doc.data(), h=d&&unpackDuel(d.hero); if(!h) return;
         list.push({id:doc.id,name:h.name,flag:h.flag||'',nick:h.nick,g:h.g,st:h.st,cm:h.cm,kg:h.kg,outfit:h.outfit,weapon:h.weapon,tags:h.tags,kills:Math.max(0,d.kills|0),alive:d.alive!==false,uid:d.uid||''}); });
-      if(old){ ui.board1=list; ui.board1Err=false; } else { ui.board=list; ui.boardErr=false; }
+      if(old){ ui.board1=list; ui.board1Err=false; } else { boardAt[live]=Date.now(); if(part){ boardPart[live]=list; ui.board=(boardPart[true]||[]).concat((boardPart[false]||[]).filter(x=>!(boardPart[true]||[]).some(y=>y.id===x.id))); } else { boardAt[!live]=Date.now(); ui.board=list; } ui.boardErr=false; }
     }catch(error){ console.warn('랭킹 불러오기 실패',error&&error.code||error); if(old) ui.board1Err=true; else ui.boardErr=true; }
     if(view==='rank'){ if(ui.rankRefresh) ui.rankRefresh(); else render(); }
   }
@@ -489,13 +493,18 @@
   }
   /* 운영자가 게임 안에서 특정 전사에게 쿠폰을 내림 → 받은 사람은 '받은 쿠폰'에서 바로 사용 */
   const paying={};
+  const mine6=()=>(ui.paid||[]).filter(x=>!x.used&&!x.refunded&&(S.redeemed||[]).includes(x.code));
+  // 이름을 바꿔 쿠폰이 줄면 먼저 공짜 쿠폰을 쓴 것으로 치고, 모자라면 오래된 후원 쿠폰부터 '씀'으로 표시한다
+  function spendPaid(){ const m=mine6(); for(let n=m.length-(S.renameT||0);n>0;n--){ const x=m.shift(); x.used=true; ready.then(db=>db.collection('codes').doc(x.code).update({usedAt:firebase.firestore.FieldValue.serverTimestamp()})).catch(e=>console.warn('쿠폰 사용 표시 실패',e&&e.code||e)); } }
+  // 운영자가 환불 처리한 쿠폰은 거둔다
+  function settleRefund(){ let n=0; (ui.paid||[]).forEach(x=>{ if(!x.refunded||!(S.redeemed||[]).includes(x.code)||(S.refunds||[]).includes(x.code)) return; S.refunds=(S.refunds||[]).concat(x.code).slice(-50); if(!x.used&&S.renameT>0) S.renameT--; ui.notice=`후원 ${x.id}번이 환불 처리되어 이름변경 쿠폰 1장이 빠졌어요.`; n++; }); if(n) saveState(); return n; }
   let couponOff=null;
   async function watchCoupons(){
     try{ const db=await ready, uid=firebase.auth().currentUser.uid; if(couponOff) return;
       couponOff=db.collection('codes').where('uid','==',uid).onSnapshot(qs=>{
-        const list=[]; qs.forEach(doc=>{ if(doc.metadata&&doc.metadata.hasPendingWrites) return; const d=doc.data(); if(d.redeemedBy) return; if(d.donationId==='gift'&&d.to!==uid) return; list.push({id:doc.id,gold:d.gold|0,rename:d.rename===true?1:(d.rename|0),pay:d.donationId==='pay',note:d.note||'',gift:d.donationId==='gift',at:(d.createdAt&&d.createdAt.seconds)||0}); });
-        list.sort((a,b)=>b.at-a.at); const before=(ui.coupons||[]).map(x=>x.id).join(); ui.coupons=list; const paid=list.find(x=>x.pay&&!(S.redeemed||[]).includes(x.id)); if(paid&&!paying[paid.id]){ paying[paid.id]=1; redeem(paid.id); } // 카드로 산 골드는 바로 지갑에
-        if(list.map(x=>x.id).join()!==before&&view!=='battle'&&view!=='war') render();
+        const list=[], paidL=[]; qs.forEach(doc=>{ if(doc.metadata&&doc.metadata.hasPendingWrites) return; const d=doc.data(); if(d.ask) paidL.push({code:doc.id,id:d.ask,at:((d.createdAt&&d.createdAt.seconds)||0)*1000,used:!!d.usedAt,refunded:!!d.refundedAt}); if(d.redeemedBy||d.refundedAt) return; if(d.donationId==='gift'&&d.to!==uid) return; list.push({id:doc.id,gold:d.gold|0,rename:d.rename===true?1:(d.rename|0),pay:d.donationId==='pay',note:d.note||'',gift:d.donationId==='gift',at:(d.createdAt&&d.createdAt.seconds)||0}); });
+        paidL.sort((a,b)=>a.at-b.at); const pb=JSON.stringify(ui.paid||[]); ui.paid=paidL; const took=settleRefund(); spendPaid(); list.sort((a,b)=>b.at-a.at); const before=(ui.coupons||[]).map(x=>x.id).join(); ui.coupons=list; const paid=list.find(x=>x.pay&&!(S.redeemed||[]).includes(x.id)); if(paid&&!paying[paid.id]){ paying[paid.id]=1; redeem(paid.id); } // 카드로 산 골드는 바로 지갑에
+        if((took||list.map(x=>x.id).join()!==before||(JSON.stringify(paidL)!==pb&&view==='card'&&ui.tab==='shop'&&ui.scat==='name'&&document.activeElement!==document.getElementById('nameInput')))&&view!=='battle'&&view!=='war') render();
       },error=>console.warn('받은 쿠폰 확인 실패',error&&error.code||error));
     }catch(error){ console.warn('받은 쿠폰 확인 실패',error); }
   }
@@ -510,8 +519,8 @@
     try{ const db=await ready; const me=uid||firebase.auth().currentUser.uid; await db.runTransaction(async t=>{ t.set(db.collection('codes').doc('AUTO'+id),{uid:me,to:me,donationId:'pay',ask:id,gold:0,rename:1,redeemedBy:null,createdAt:firebase.firestore.FieldValue.serverTimestamp()}); }); // 그냥 set을 쓰면 거절되기 전에 쿠폰이 잠깐 생긴 것처럼 보여 5초마다 화면을 두 번 다시 그린다
       if(S.ask&&S.ask.id===id) S.ask=null; saveState(); document.querySelectorAll('.sheet5.askw').forEach(x=>x.remove()); if(view==='card') render(); return true; }
     catch(e){ if(!e||e.code!=='permission-denied') console.warn('입금 확인 실패',e&&e.code||e); return false; } finally{ askBusy=false; } }
-  function askLoop(){ clearTimeout(askT); if(!S.ask) return; if(Date.now()-S.ask.at>7*864e5){ S.ask=null; saveState(); return; } const near=Date.now()-Math.max(S.ask.at,S.ask.seen||0)<9e5; // 신청하고 15분은 자주, 그 뒤엔 가끔
-    askT=setTimeout(async()=>{ if(!document.hidden) await claim(); askLoop(); },near?5000:60000); }
+  function askLoop(){ clearTimeout(askT); if(!S.ask) return; if(Date.now()-S.ask.at>7*864e5){ S.ask=null; saveState(); return; } const age=Date.now()-Math.max(S.ask.at,S.ask.seen||0); // 처음 3분은 5초마다, 15분까지 20초, 그 뒤엔 2분마다 (확인 한 번이 읽기 두 번이라 아낀다)
+    askT=setTimeout(async()=>{ if(!document.hidden) await claim(); askLoop(); },age<18e4?5000:age<9e5?20000:120000); }
   document.addEventListener('visibilitychange',()=>{ if(!document.hidden&&S.ask){ S.ask.seen=Date.now(); claim(); askLoop(); } });
   ready.then(()=>{ if(S.ask){ S.ask.seen=Date.now(); claim(); askLoop(); } }).catch(()=>{});
   /* 이름 중복 막기: names/<정리한 이름>을 먼저 만든 사람이 임자. 명예의 전당에 살아 있는 같은 이름도 막는다 */
@@ -597,7 +606,7 @@
   async function payRetry(){ let v=null; try{ v=JSON.parse(localStorage.getItem('bd-pay')||'null'); }catch(_){} if(!v||!PAYC.enabled) return; try{ await callPay('confirm',v); localStorage.removeItem('bd-pay'); }catch(e){ if(typeof e.code==='string') localStorage.removeItem('bd-pay'); } }
   if(PAYC.enabled){ payReturn(); payRetry(); }
 
-  window.DuelOnline={nameTaken,claimName,freeName,ask,claim,watchAgain,fate,makeSave,restore,pay,dropPending,prepareKakao,send,open,accept,decline,cancel,checkDuels,isLocked,pushHero,loadBoard,redeem,giveCoupon,mercy,sendTo,declineId,setNoInvite,unblockAll};
+  window.DuelOnline={spendPaid,nameTaken,claimName,freeName,ask,claim,watchAgain,fate,makeSave,restore,pay,dropPending,prepareKakao,send,open,accept,decline,cancel,checkDuels,isLocked,pushHero,loadBoard,redeem,giveCoupon,mercy,sendTo,declineId,setNoInvite,unblockAll};
   if(S.hero) pushHero(S.hero,true);
   pullSave();
   if(S.dropId){ S.pendingDuel=S.dropId; delete S.dropId; dropPending(); } // 지난 시즌에 보내 둔 결투장은 거둔다
