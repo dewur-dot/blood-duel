@@ -8,6 +8,7 @@ window.BLOOD_DUEL_CONFIG = {
     valhalla: false,   // 발할라 연회장 + 부활의 제단
     revive: false,     // 운영자 되살리기
     nation: false,     // 국가 전쟁 순위
+    sellGold: false,   // 골드 판매 (끄면 상점에는 이름변경 쿠폰 후원만 보인다)
     season1: false     // 명예의 전당 시즌 1
   },
   // 결제: 토스페이먼츠 계약이 끝나고 서버(functions/)를 올리면 enabled 를 true 로.

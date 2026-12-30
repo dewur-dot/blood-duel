@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>피의 결투 · 오딘의 제단</title>
-<meta name="description" content="피의 결투 후원 · 공물을 바친 전사들의 명단">
+<meta name="description" content="피의 결투 후원 안내와 후원해 주신 분들">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@700;900&family=Noto+Sans+KR:wght@400;700&display=swap" rel="stylesheet">
 <style>
@@ -53,35 +53,30 @@ body.adm .pub{display:none}
   <header>
     <a href="./">← 피의 결투로 돌아가기</a>
     <h1>오딘의 제단</h1>
-    <p>공물을 바친 자에게 골드를. 만원을 바친 자에게는 새 이름을.</p>
+    <p>게임을 후원해주시면 이름변경 쿠폰을 드려요!</p>
   </header>
 
   <section class="pub">
-    <h2>공물 바치는 법</h2>
+    <h2>후원하는 법</h2>
     <div class="acct"><span id="bank"></span><b id="acct"></b><span id="holder"></span><button class="btn small" id="copyAcct" type="button">계좌번호 복사</button></div>
-    <table style="margin-top:12px">
-      <tr><td>1,000원</td><td>1,000 골드</td></tr>
-      <tr><td>5,000원</td><td>7,000 골드 (40% 덤)</td></tr>
-      <tr><td>10,000원</td><td>14,000 골드 + 이름변경 쿠폰 1장</td></tr>
-      <tr><td>1,000원 (이름변경)</td><td>이름변경 쿠폰 1장</td></tr>
-      <tr><td>30,000원</td><td>45,000 골드 + 이름변경 쿠폰 2장</td></tr>
-    </table>
-    <p class="note">① 위 계좌로 이체 → ② 아래에 입금자명과 금액으로 신청 → ③ 운영자가 입금을 확인하면 게임 화면에 골드가 도착합니다. <b>바로 받는다</b>를 누르세요. (같은 기기, 같은 브라우저 기준. 코드는 아래 '내 신청과 쿠폰 코드'에도 나옵니다)</p>
+    <p style="margin:12px 0 6px">1,000원마다 <b>이름변경 쿠폰 1장</b>을 드려요.</p>
+    <p class="note"><b>가장 빠른 방법:</b> 게임의 상점에서 '이름'을 열고 <b>1,000원 후원하기</b>를 누르세요. 나오는 입금자명으로 보내면 쿠폰이 자동으로 들어와요.</p>
+    <p class="note">여기서 신청하시면 위 계좌로 보낸 뒤 아래에 입금자명과 금액을 적어 주세요. 운영자가 확인하면 게임 화면에 쿠폰이 도착해요. 신청한 기기와 브라우저에서 받을 수 있어요.</p>
+    <p class="note">죽은 전사는 되살릴 수 없고, 바꾼 이름도 함께 사라져요. 욕설이 들어간 이름과 다른 사람이 쓰는 이름은 쓸 수 없어요.</p>
   </section>
 
   <section class="pub">
     <h2>후원 신청</h2>
     <label for="fName">입금자명 (명단에 이 이름으로 올라갑니다)</label>
     <input id="fName" maxlength="20" autocomplete="off" placeholder="통장에 찍힌 이름">
-    <label for="fItem">받을 것</label>
-    <select id="fItem"><option value="gold">골드</option><option value="name">이름변경 쿠폰 (1장 1,000원)</option></select>
+    <input type="hidden" id="fItem" value="name">
     <label for="fAmt">보낸 금액 (원)</label>
-    <input id="fAmt" type="number" inputmode="numeric" min="1000" step="1000" placeholder="10000">
+    <input id="fAmt" type="number" inputmode="numeric" min="1000" step="1000" placeholder="1000">
     <label for="fContact">쿠폰을 받을 이메일 또는 전화번호 (둘 중 하나, 관리자만 봅니다)</label>
     <input id="fContact" maxlength="60" autocomplete="email" placeholder="you@example.com 또는 010-1234-5678">
-    <label for="fMsg">오딘에게 한마디 (선택, 200자)</label>
+    <label for="fMsg">한마디 (선택, 200자)</label>
     <textarea id="fMsg" maxlength="200" placeholder="도끼가 굶주렸다"></textarea>
-    <button class="btn primary" id="send" type="button">공물을 바쳤다 (신청)</button>
+    <button class="btn primary" id="send" type="button">후원 신청하기</button>
     <div class="msg" id="sendMsg" aria-live="polite"></div>
   </section>
 
@@ -92,7 +87,7 @@ body.adm .pub{display:none}
   </section>
 
   <section class="pub">
-    <h2>공물을 바친 전사들</h2>
+    <h2>후원해 주신 분들</h2>
     <div class="total" id="total"></div>
     <div class="list" id="donors"><p class="note">불러오는 중…</p></div>
   </section>

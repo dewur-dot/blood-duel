@@ -120,6 +120,18 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    // 쿠폰으로 지은 이름: 먼저 맡은 사람이 임자 (중복 막기). 전사가 죽고 새로 태어나면 놓아준다
+    match /names/{name} {
+      allow get: if request.auth != null;
+      allow create: if request.auth != null
+        && name.size() >= 2 && name.size() <= 24
+        && request.resource.data.keys().hasOnly(['uid', 'at'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.at == request.time;
+      allow update: if false;
+      allow delete: if request.auth != null && (resource.data.uid == request.auth.uid || isAdmin());
+    }
+
     // 이름변경권 1,000원 자동 지급: 신청(asks) → 입금 알림(pays) → 신청한 사람이 쿠폰을 딱 한 장 받음
     match /asks/{ask} {
       allow get: if request.auth != null && (isAdmin() || resource.data.uid == request.auth.uid);

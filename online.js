@@ -447,7 +447,7 @@
       });
       const g=Math.max(0,data.gold|0), r=data.rename===true?1:Math.max(0,data.rename|0);
       S.gold=(S.gold||0)+g; S.renameT=(S.renameT||0)+r; S.redeemed=(S.redeemed||[]).concat(code).slice(-50); saveState();
-      ui.rmsg=`받았다. ${[g?`+${g.toLocaleString('ko-KR')} 골드`:'',r?`이름변경 쿠폰 +${r}장`:''].filter(Boolean).join(', ')}`; if(data.donationId==='pay') ui.notice=`구매 완료. ${ui.rmsg}`; ui.coupons=(ui.coupons||[]).filter(c=>c.id!==code); cloudPush(true); render();
+      ui.rmsg=`받았다. ${[g?`+${g.toLocaleString('ko-KR')} 골드`:'',r?`이름변경 쿠폰 +${r}장`:''].filter(Boolean).join(', ')}`; if(data.donationId==='pay') ui.notice=`후원 고맙습니다! ${ui.rmsg}`; ui.coupons=(ui.coupons||[]).filter(c=>c.id!==code); cloudPush(true); render();
     }catch(error){
       show(error.message==='no-code'?'그런 코드는 없다.':error.message==='used'?'이미 누군가 써버린 코드다.':reason(error));
     }
@@ -512,6 +512,15 @@
     askT=setTimeout(async()=>{ if(!document.hidden) await claim(); askLoop(); },near?5000:60000); }
   document.addEventListener('visibilitychange',()=>{ if(!document.hidden&&S.ask){ S.ask.seen=Date.now(); claim(); askLoop(); } });
   ready.then(()=>{ if(S.ask){ S.ask.seen=Date.now(); claim(); askLoop(); } }).catch(()=>{});
+  /* 이름 중복 막기: names/<정리한 이름>을 먼저 만든 사람이 임자. 명예의 전당에 살아 있는 같은 이름도 막는다 */
+  const nameKey=v=>String(v||'').normalize('NFKC').toLowerCase().replace(/[^0-9a-z가-힣]/g,'').slice(0,24);
+  async function nameTaken(v,uid0){ const db=await ready; await boardReady; const uid=uid0||firebase.auth().currentUser.uid, k=nameKey(v); if(!k) return false;
+    const [d,q]=await Promise.all([db.collection('names').doc(k).get(),db.collection(HC).where('name','==',v).limit(8).get()]); if(d.exists&&d.data().uid!==uid) return true;
+    let t=false; q.forEach(x=>{ const y=x.data(); if(y.alive&&y.uid!==uid) t=true; }); return t; }
+  async function claimName(v){ const db=await ready, uid=firebase.auth().currentUser.uid, k=nameKey(v); if(!k) return 'error'; if(await nameTaken(v,uid)) return 'taken';
+    if(S.nameKey!==k){ const ref=db.collection('names').doc(k), cur=await ref.get(); if(!cur.exists){ try{ await ref.set({uid,at:firebase.firestore.FieldValue.serverTimestamp()}); }catch(e){ if(e&&e.code==='permission-denied') return 'taken'; throw e; } } const old=S.nameKey; S.nameKey=k; if(old) db.collection('names').doc(old).delete().catch(()=>{}); }
+    return 'ok'; }
+  async function freeName(){ const k=S.nameKey; if(!k) return; S.nameKey=''; saveState(); try{ const db=await ready; await db.collection('names').doc(k).delete(); }catch(e){ console.warn('이름 놓아주기 실패',e&&e.code||e); } }
   async function giveCoupon(toUid,gold,rename,note){
     const db=await ready, A='ABCDEFGHJKLMNPQRSTUVWXYZ23456789', b=new Uint32Array(12); crypto.getRandomValues(b); const code=Array.from(b,x=>A[x%A.length]).join('');
     await db.collection('codes').doc(code).set({uid:toUid,to:toUid,donationId:'gift',gold:Math.max(0,gold|0),rename:!!rename,note:String(note||'').slice(0,60),redeemedBy:null,createdAt:firebase.firestore.FieldValue.serverTimestamp()});
@@ -586,7 +595,7 @@
   async function payRetry(){ let v=null; try{ v=JSON.parse(localStorage.getItem('bd-pay')||'null'); }catch(_){} if(!v||!PAYC.enabled) return; try{ await callPay('confirm',v); localStorage.removeItem('bd-pay'); }catch(e){ if(typeof e.code==='string') localStorage.removeItem('bd-pay'); } }
   if(PAYC.enabled){ payReturn(); payRetry(); }
 
-  window.DuelOnline={ask,claim,watchAgain,fate,makeSave,restore,pay,dropPending,prepareKakao,send,open,accept,decline,cancel,checkDuels,isLocked,pushHero,loadBoard,redeem,giveCoupon,mercy,sendTo,declineId,setNoInvite,unblockAll};
+  window.DuelOnline={nameTaken,claimName,freeName,ask,claim,watchAgain,fate,makeSave,restore,pay,dropPending,prepareKakao,send,open,accept,decline,cancel,checkDuels,isLocked,pushHero,loadBoard,redeem,giveCoupon,mercy,sendTo,declineId,setNoInvite,unblockAll};
   if(S.hero) pushHero(S.hero,true);
   pullSave();
   if(S.dropId){ S.pendingDuel=S.dropId; delete S.dropId; dropPending(); } // 지난 시즌에 보내 둔 결투장은 거둔다
