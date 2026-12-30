@@ -14,10 +14,11 @@ if(!Array.isArray(S.hist)) S.hist=[];
 /* ---------- 새 시즌: 전사와 전적은 처음부터, 산 물건과 골드는 그대로 ---------- */
 const SEASON=CFG.season||{no:2};
 function newSeason(){ // 이미 이번 시즌이면 아무것도 안 한다
-  if((S.season||2)>=SEASON.no) return false; const had=!!(S.hero||S.yard.length||S.fights);
+  if((S.season||2)>=SEASON.no) return false; const had=!!(S.hero||S.yard.length||S.fights||(SEASON.wipe&&(S.gold||S.owned.length)));
+  if(had&&SEASON.wipe) try{ localStorage.setItem(KEY+'-before'+SEASON.no,JSON.stringify(S)); }catch(e){} // 되돌릴 때를 위한 보관
   if(had) S.past=[{no:S.season||2,hero:S.hero,yard:(S.yard||[]).slice(0,10),fights:S.fights}].concat(S.past||[]).slice(0,3); // 지난 시즌 전사는 지우지 않고 따로 보관
   const own=S.owned; if(S.hero){ if(S.hero.weapon&&S.hero.weapon.kind&&!own.includes('w:'+S.hero.weapon.kind)) own.push('w:'+S.hero.weapon.kind); (S.hero.loot||[]).concat(Object.entries(S.hero.outfit||{}).filter(x=>x[1]).map(x=>x[0]+':'+x[1])).forEach(k=>{ if(!own.includes(k)) own.push(k); }); }
-  if(S.pendingDuel){ S.dropId=S.pendingDuel; } Object.assign(S,{season:SEASON.no,hero:null,yard:[],fights:0,board:[],hist:[],pendingDuel:null,pendingTo:'',pendingReplay:null,duels:[],handledDuels:[],mercies:0}); if(had) S.seasonNote=1; saveState(); return true;
+  if(S.pendingDuel){ S.dropId=S.pendingDuel; } Object.assign(S,{season:SEASON.no,hero:null,yard:[],fights:0,board:[],hist:[],pendingDuel:null,pendingTo:'',pendingReplay:null,duels:[],handledDuels:[],mercies:0}); if(SEASON.wipe) Object.assign(S,{gold:0,owned:[],rivals:{},offer:0}); if(had) S.seasonNote=1; saveState(); return true;
 }
 newSeason();
 const vib=p=>{ if(S.vibe) try{ navigator.vibrate&&navigator.vibrate(p); }catch(e){} };
@@ -114,7 +115,7 @@ render=function(){
 /* ---------- 첫 화면: 전사가 없을 때 ---------- */
 homeView=function(){
   const last=S.yard[0], portal=`<button class="bigroll seal" data-act="roll" aria-label="전사로 태어나기"><img alt="" src="img/ui/seal.webp"><svg class="rune6" viewBox="0 0 100 100" aria-hidden="true"><path d="M50 20V80M50 52L28 27M50 52L72 27"/></svg></button><button class="cta" data-act="roll"><b>${last?'다시 태어난다':'전사로 태어난다'}</b></button>`;
-  return (isNew()?'':topbar())+`<section class="birth b5">${S.seasonNote?`<h1 class="ttl s5">시즌 ${SEASON.no}</h1><p class="ttls">세상이 다시 시작됐다. 모두 새 전사로 태어난다. 골드와 산 물건은 그대로다.</p>`:isNew()?`<h1 class="ttl">피의 결투</h1><p class="ttls">전사로 태어나 친구에게 결투장을 던져라. 받으면 싸우고, 지면 죽는다.</p>`:last?`<p class="ttls"><b>${esc(last.name)}</b>, ${last.wins}킬을 남기고 쓰러졌다.<br>무기와 옷, 골드는 그대로 남아 있다.</p>`:''}${portal}${ui.revenge?`<p class="ttls">태어나는 대로 <b>${esc(ui.revenge.name)}</b>에게 복수할 수 있다.</p>`:''}${isNew()?`<button class="linkbtn" data-act="x-restore">하던 게임이 있다 (복구 코드)</button>`:''}</section>`;
+  return (isNew()?'':topbar())+`<section class="birth b5">${S.seasonNote?`<h1 class="ttl s5">시즌 ${SEASON.no}</h1><p class="ttls">세상이 다시 시작됐다. 모두 새 전사로 태어난다. ${SEASON.wipe?'골드와 물건도 처음부터다. 쓰지 않은 이름변경 쿠폰은 그대로다.':'골드와 산 물건은 그대로다.'}</p>`:isNew()?`<h1 class="ttl">피의 결투</h1><p class="ttls">전사로 태어나 친구에게 결투장을 던져라. 받으면 싸우고, 지면 죽는다.</p>`:last?`<p class="ttls"><b>${esc(last.name)}</b>, ${last.wins}킬을 남기고 쓰러졌다.<br>무기와 옷, 골드는 그대로 남아 있다.</p>`:''}${portal}${ui.revenge?`<p class="ttls">태어나는 대로 <b>${esc(ui.revenge.name)}</b>에게 복수할 수 있다.</p>`:''}${isNew()?`<button class="linkbtn" data-act="x-restore">하던 게임이 있다 (복구 코드)</button>`:''}</section>`;
 };
 
 /* ---------- 결투 (홈) ---------- */

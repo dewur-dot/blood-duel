@@ -181,6 +181,7 @@
     finally{ sending=false; }
   }
 
+  const oldDuel=d=>bornAt(d.ownerHeroId)<(SEASON.start||0); // 지난 시즌 전사가 보낸, 아직 답하지 않은 결투장은 무효
   async function open(id){
     if(!/^[A-Za-z0-9]{20}$/.test(id)){ say('결투 링크가 올바르지 않습니다.'); return; }
     try{
@@ -195,6 +196,7 @@
         return;
       }
       if(data.ownerUid===firebase.auth().currentUser.uid){ say('네가 보낸 결투장이다. 친구가 이 링크를 열어야 한다.'); return; }
+      if(oldDuel(data)){ clearLink(); closedDuel('지난 시즌에 보낸 결투장이라 더는 받을 수 없다'); return; }
       const challenger=unpackDuel(data.challenger);
       if(!challenger){ say('결투장 데이터를 읽지 못했습니다.'); return; }
       remember(id);
@@ -479,7 +481,7 @@
     try{
       const db=await ready, uid=firebase.auth().currentUser.uid; if(inboxOff) return;
       inboxOff=db.collection('duels').where('targetUid','==',uid).where('status','==','pending').onSnapshot(qs=>{
-        const list=[]; qs.forEach(doc=>{ const d=doc.data(), h=unpackDuel(d.challenger); if(h&&!(S.blocked||[]).includes(d.ownerUid)) list.push({id:doc.id,name:h.name,owner:d.ownerUid,letter:h.letter||''}); });
+        const list=[]; qs.forEach(doc=>{ const d=doc.data(), h=unpackDuel(d.challenger); if(h&&!oldDuel(d)&&!(S.blocked||[]).includes(d.ownerUid)) list.push({id:doc.id,name:h.name,owner:d.ownerUid,letter:h.letter||''}); });
         const before=(ui.inbox||[]).map(x=>x.id).join(); ui.inbox=S.noInvite?[]:list;
         if(ui.inbox.map(x=>x.id).join()!==before&&view!=='battle'&&view!=='war') render();
       },error=>console.warn('받은 결투장 확인 실패',error&&error.code||error));
