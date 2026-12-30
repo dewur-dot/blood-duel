@@ -105,7 +105,7 @@ render=function(){
   if(view==='invite') warmInvite(300); // 카톡 카드를 미리 만들어 둔다
   if(view==='card'&&ui.tab==='shop'){ // 산 직후·골드 부족은 어디를 보고 있든 눈앞에 뜨게
     if(ui.askEquip){ const q=ui.askEquip; ui.askEquip=null; sheet(`<h2>${esc(q.name)}</h2><p>${fmtG(q.price)}로 샀다. 전사가 죽어도 네 것이다.</p><button class="btn primary" id="eqY">바로 장착</button><button class="linkbtn" data-x="1">나중에</button>`,(e,ov)=>{ if(e.target.id!=='eqY'||!S.hero) return; ov.remove(); if(q.k==='w') S.hero.weapon={...WEAPONS[q.i]}; else { const c=CLOTHES[q.i]; S.hero.outfit[c.slot]=c.id; } sync(S.hero,true); saveState(); SND.play('blade',.5); render(); }); SND.play('coin'); }
-    else if(/모자라다/.test(ui.msg||'')){ const m=ui.msg; ui.msg=''; sheet(`<h2>골드가 모자라다</h2><p>${esc(m.replace(/ 더 죽이고 와라\.$/,''))}</p><p>골드는 결투에서 이기거나 진 상대를 살려주면 얻는다.</p><button class="btn" data-x="1">닫기</button>`); } }
+    else if(/모자라다/.test(ui.msg||'')){ const m=ui.msg; ui.msg=''; sheet(`<h2>골드가 모자라다</h2><p>${esc(m.replace(/ 더 죽이고 와라\.$/,''))}</p><p>결투에서 이기면 10~100골드를 얻는다. 킬이 많은 상대일수록 많이 준다. 연승하면 더 받고, 10연승부터는 두 배다.</p><button class="btn" data-x="1">닫기</button>`); } }
   if(S.gotName&&S.hero&&!quiet&&view!=='incoming'&&!document.querySelector('.sheet5')){ const n=S.gotName; S.gotName=0; saveState(); // 쿠폰이 들어오면 바로 쓰러 가게
     sheet(`<h2>이름변경 쿠폰이 도착했어요!</h2><p>쿠폰 ${n}장이 들어왔어요. 지금 가진 쿠폰은 모두 ${S.renameT||0}장이에요.</p><button class="cta" id="nmGo"><b>이름 바꾸러 가기</b></button><button class="linkbtn" data-x="1">나중에</button>`,(e,ov)=>{ if(!e.target.closest('#nmGo')) return; ov.remove(); ui.notice=''; ui.msg=ui.nameMsg=''; view='card'; ui.tab='shop'; ui.scat='name'; render(); const f=$('#nameInput'); if(f){ f.scrollIntoView({block:'center'}); f.focus(); } }); }
   if(view==='battle'){ ui.b3=null; ui.brk={}; try{ window.scrollTo(0,0); }catch(e){} play(); }
@@ -276,8 +276,9 @@ function cmpHtml(a,b){ const L=[['키',fmtH(a.cm),fmtH(b.cm),a.cm,b.cm],['체력
   return `<section class="card cmp"><div><b>${esc(a.name)}</b><span>대</span><b>${esc(b.name)}</b></div>${L.map(([n,x,y,p,q])=>{ p=p??x; q=q??y; return `<div><b class="${p>q?'hi':''}">${x}</b><span>${n}</span><b class="${q>p?'hi':''}">${y}</b></div>`; }).join('')}</section>`; }
 views.incoming=incomingView=function(){
   const f=ui.incoming; if(!f) return cardView();
+  const pay=S.hero?winPay(S.hero,f,streakOf(S.hero)+1):null;
   return `<header class="top"><span class="brand">피의 결투</span></header><section class="duelcard">${e3(f,'bust')}<div class="cap"><h1 class="${winCls(f.wins)}">${flg(f)}${esc(f.name)}</h1><p>${esc(f.nick)} · ${fmtH(f.cm)} · ${f.wins}킬</p>${f.letter?`<p class="q">${esc(f.letter).replace(/\n/g,'<br>')}</p>`:`<p class="q">너에게 결투를 신청한다.</p>`}</div></section>`+
-    (S.hero?cmpHtml(S.hero,f)+(S.pendingDuel?`<p class="note center">여기서 죽으면 보내 둔 결투장은 자동으로 거둬진다.</p>`:'')+`<button class="cta" data-act="acceptin"><b>덤벼라</b><span>지면 ${esc(josa(S.hero.name,'은','는'))} 죽는다. 산 물건은 남는다</span></button>`
+    (S.hero?cmpHtml(S.hero,f)+`<p class="note center">이기면 <b class="gold">${fmtG(pay.total)}</b>${pay.pct?` (${pay.n}연승 +${pay.pct}%)`:''}</p>`+(S.pendingDuel?`<p class="note center">여기서 죽으면 보내 둔 결투장은 자동으로 거둬진다.</p>`:'')+`<button class="cta" data-act="acceptin"><b>덤벼라</b><span>지면 ${esc(josa(S.hero.name,'은','는'))} 죽는다. 산 물건은 남는다</span></button>`
       :`<button class="cta" data-act="roll"><b>전사로 태어나 맞선다</b><span>설치도 가입도 없이 바로 시작</span></button>`)+
     `<div class="note center" id="sendmsg" role="status">${esc(ui.msg||'')}</div><button class="linkbtn" data-act="declinein">꽁무니를 뺀다</button>`;
 };
@@ -417,7 +418,7 @@ finish=function(){
   let h='';
   if(r.win){
     const g=r.gain||{}, nmOf=k=>(SGROUPS.flatMap(x=>x[1]).find(x=>x[0]===k)||[])[1]||k, k=g.learn, top=Object.entries(g).filter(([q,v])=>Number.isFinite(v)&&!['bulk','streak'].includes(q)&&SKEYS.includes(q)).sort((a,b)=>b[1]-a[1]).slice(0,4).map(([q,v])=>`${nmOf(q)} +${v}`);
-    h+=V('win',r.fled?`${foe}, 꽁무니를 뺐다`:r.vline||(r.vline=pick(WIN_LINES)),`${r.wins}킬${k?` · ${g[k]>0?`놈에게서 ${nmOf(k)} +${g[k]}`:`놈에게 배울 건 없었다`}`:top.length?' · '+top.join(' · '):''}${r.gold?` · <b class="gold">+${fmtG(r.gold)}</b>`:''}`);
+    h+=V('win',r.fled?`${foe}, 꽁무니를 뺐다`:r.vline||(r.vline=pick(WIN_LINES)),`${r.wins}킬${k?` · ${g[k]>0?`놈에게서 ${nmOf(k)} +${g[k]}`:`놈에게 배울 건 없었다`}`:top.length?' · '+top.join(' · '):''}${r.gold?` · <b class="gold">+${fmtG(r.gold)}</b>${r.pay&&r.pay.pct?` (${r.pay.n}연승 +${r.pay.pct}%)`:''}`:''}`);
     if(r.mercy==='spared') h+=V('mercy','목숨은 살려줬다',`${foe}, 이마를 찧으며 기어서 도망쳤다.${r.ransom?` 몸값 +${r.ransom} 골드`:''}`);
     if(g.honor) h+=V('honor','이름을 되찾았다',`겁쟁이의 오명을 피로 씻었다. 다시 ${esc(g.honor)}(이)라 불린다.`);
     if(r.plunder){ const it=gearOf(r.plunder.slot,r.plunder.id); if(it) h+=`<div class="plunder">${itemIcon(it)}<div><b>놈의 투구를 빼앗았다</b><span><i class="tierb" style="background:${TIER_C(it.tier)}">${it.tier}</i>${esc(it.name)} · ${r.plunder.worn?'바로 썼다':'창고에 넣었다'}</span></div></div>`; }

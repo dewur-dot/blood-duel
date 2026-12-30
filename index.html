@@ -2881,7 +2881,10 @@ const SUPPORT_URL='./support.html';
 const owns=k=>S.owned.includes(k)||(S.hero&&(S.hero.loot||[]).includes(k));
 const fmtG=n=>Math.round(n).toLocaleString('ko-KR')+' 골드';
 // 승리 보상 골드: 연승할수록 조금씩 더
-function winGold(h){ const g=RI(1,10); S.gold=(S.gold||0)+g; return g; } // 승리 보상: 아주 조금 (1~10골드)
+// 기본은 상대 킬수로: 0킬 10골드, 1킬마다 +10, 최대 100. 연승하면 이긴 판마다 +10%씩(2연승 20% … 10연승부터 100%). 지거나 도망치면 연승은 끊긴다
+const streakOf=h=>h?(Number.isFinite(h.streak)?h.streak:Math.max(0,h.wins||0)):0;
+function winPay(h,foe,n){ const base=Math.min(100,10+10*Math.max(0,(foe&&foe.wins)|0)), pct=n<2?0:Math.min(100,n*10); return {base,n,pct,total:Math.round(base*(1+pct/100))}; }
+function winGold(h,foe,rep){ const n=(Number.isFinite(h.streak)?h.streak:Math.max(0,(h.wins||1)-1))+1, p=winPay(h,foe,n); h.streak=n; if(rep) rep.pay=p; S.gold=(S.gold||0)+p.total; return p.total; }
 if(!Array.isArray(S.duels)) S.duels=[];
 if(!Array.isArray(S.handledDuels)) S.handledDuels=[];
 let intMigrated=false;
@@ -3545,7 +3548,7 @@ function bornView(){
     `<p class="bline">${ui.bornLine||(ui.bornLine=pick(BORN_LINES))}</p><p class="btap">화면을 눌러라</p></section>`;
 }
 // 도망쳐서 살아남은 전사: 이름이 '비겁한 겁쟁이'로 바뀜
-function cowardize(h){ if(!h) return; if(h.name!=='비겁한 겁쟁이') h.realName=h.name; h.name='비겁한 겁쟁이'; h.tags=h.tags||[]; if(!h.tags.some(t=>t[0]==='도망친 겁쟁이')) h.tags.unshift(['도망친 겁쟁이',1]); h.hp=h.maxhp; }
+function cowardize(h){ if(!h) return; h.streak=0; if(h.name!=='비겁한 겁쟁이') h.realName=h.name; h.name='비겁한 겁쟁이'; h.tags=h.tags||[]; if(!h.tags.some(t=>t[0]==='도망친 겁쟁이')) h.tags.unshift(['도망친 겁쟁이',1]); h.hp=h.maxhp; }
 // 연습 상대: 외형은 남이지만 능력치·무기는 나와 똑같은 거울 전사 (약한 놈만 골라 패서 크는 꼼수 금지)
 function mirrorFoe(me){
   const f=makeFoe(me.name);
@@ -3569,7 +3572,7 @@ function startFight(foeIn,opts){
   // 연습 결투: 져도 안 죽고, 이겨도 아무것도 안 얻음 (킬·능력치·골드·투구 파밍 금지)
   if(practice){ me.hp=me.maxhp; }
   else if(draw){ me.hp=me.maxhp; sync(me,true); }
-  else if(win){ rep.gain=grow(me,foe); rep.gold=winGold(me);
+  else if(win){ rep.gain=grow(me,foe); rep.gold=winGold(me,foe,rep);
     if(opts.war){ // 전쟁터는 죽을 확률이 높은 만큼 보상이 큼: 골드 + 능력치 + 전리품 장비
       const wg=RI(25,60)+(opts.war.kills||0)*3; S.gold=(S.gold||0)+wg; rep.gold+=wg;
       const k=pick(LEARN_KEYS), add=RI(2,4), nv=Math.min(STCAP(k),(me.st[k]||0)+add); rep.warStat=[k,nv-(me.st[k]||0)]; me.st[k]=nv;
@@ -3579,7 +3582,7 @@ function startFight(foeIn,opts){
         if(it) rep.warLoot={slot:it.slot,id:it.id,tier:it.tier,worn:giveGear(me,it),up}; } }
     rep.mercy=res.fled?null:'ask'; rep.wins=me.wins; sync(me,true); }
   else if(res.fled==='A'){ cowardize(me); sync(me,true); }
-  else if(opts.war&&Math.random()<0.2){ rep.sparedMe=1; me.hp=me.maxhp; sync(me,true); } // 적장이 자비를 베풂
+  else if(opts.war&&Math.random()<0.2){ rep.sparedMe=1; me.streak=0; me.hp=me.maxhp; sync(me,true); } // 적장이 자비를 베풂
   else { const last=res.log[res.log.length-1]; bury(me,last?last.text:'전사'); }
   S.fights++; saveState();
   ui.rep=rep; view='battle'; render();
@@ -4494,7 +4497,7 @@ function animTick(now){
 }
 requestAnimationFrame(animTick);
 </script>
-<script src="./ui.js?v=12301720"></script>
-<script src="./online.js?v=12301735"></script>
+<script src="./ui.js?v=12301745"></script>
+<script src="./online.js?v=12301745"></script>
 </body>
 </html>

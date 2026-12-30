@@ -265,8 +265,8 @@
     const myId=isOwner?'B':'A', iFled=result.fled===myId, theyFled=!!result.fled&&!iFled;
     const rep={me:clone(me),foe:opponent,log:isOwner?flipLog(result.log):result.log,
       win:won,draw:isDraw,sparedMe:spared?1:0,broke:null,gain:null,fled:result.fled?(isOwner?(result.fled==='A'?'B':'A'):result.fled):null};
-    if(isDraw||spared){ me.hp=me.maxhp; sync(me,true); }
-    else if(won){ rep.gain=grow(me,opponent); rep.gold=typeof winGold==='function'?winGold(me):0; if(theyFled) rep.plunder=null; else if(isRecipient&&show){ rep.mercy='ask'; rep.duelId=id; rep.at=Date.now(); } else { rep.plunder=typeof plunderHelm==='function'?plunderHelm(me,opponent):null; if(isOwner) markDead(data.recipientHeroId,id); } rep.wins=me.wins; sync(me,true); }
+    if(isDraw||spared){ if(spared) me.streak=0; me.hp=me.maxhp; sync(me,true); }
+    else if(won){ rep.gain=grow(me,opponent); rep.gold=typeof winGold==='function'?winGold(me,opponent,rep):0; if(theyFled) rep.plunder=null; else if(isRecipient&&show){ rep.mercy='ask'; rep.duelId=id; rep.at=Date.now(); } else { rep.plunder=typeof plunderHelm==='function'?plunderHelm(me,opponent):null; if(isOwner) markDead(data.recipientHeroId,id); } rep.wins=me.wins; sync(me,true); }
     else if(iFled&&typeof cowardize==='function'){ cowardize(me); sync(me,true); }
     else{
       const last=result.log[result.log.length-1];
