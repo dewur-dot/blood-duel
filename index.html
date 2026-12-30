@@ -598,7 +598,7 @@ body{background-image:radial-gradient(ellipse 70% 36% at 50% -6%,rgba(105,69,43,
 @supports not (height:100dvh){ body.bview .stage{height:clamp(210px,calc(100vh - 420px),430px)} body.bview .log{height:clamp(84px,14vh,150px)} }
 </style>
 <link rel="stylesheet" href="./ui.css?v=12281600">
-<link rel="stylesheet" href="./skin.css?v=12301720">
+<link rel="stylesheet" href="./skin.css?v=12301755">
 <link rel="preload" as="image" href="img/ui/hall.webp">
 </head>
 <body>
@@ -2876,7 +2876,7 @@ function loadState(){ try{ const cur=JSON.parse(localStorage.getItem(KEY)); if(c
   }catch(e){ return {}; } }
 function saveState(){ try{ localStorage.setItem(KEY,JSON.stringify(S)); }catch(e){} }
 let S=Object.assign({hero:null,yard:[],fights:0,board:[],seeded:false,flag:'',duels:[],handledDuels:[]},loadState());
-if(!Number.isFinite(S.gold)) S.gold=500; if(!Array.isArray(S.owned)) S.owned=[]; if(S.hero){ const ks=[...(S.hero.loot||[])]; Object.entries(S.hero.outfit||{}).forEach(([sl,id])=>{ if(id) ks.push(sl+':'+id); }); if(S.hero.weapon&&S.hero.weapon.kind) ks.push('w:'+S.hero.weapon.kind); ks.forEach(k=>{ if(!S.owned.includes(k)) S.owned.push(k); }); } if(!Number.isFinite(S.renameT)) S.renameT=0;
+if(!Number.isFinite(S.gold)) S.gold=0; if(!Array.isArray(S.owned)) S.owned=[]; if(S.hero){ const ks=[...(S.hero.loot||[])]; Object.entries(S.hero.outfit||{}).forEach(([sl,id])=>{ if(id) ks.push(sl+':'+id); }); if(S.hero.weapon&&S.hero.weapon.kind) ks.push('w:'+S.hero.weapon.kind); ks.forEach(k=>{ if(!S.owned.includes(k)) S.owned.push(k); }); } if(!Number.isFinite(S.renameT)) S.renameT=0;
 const SUPPORT_URL='./support.html';
 const owns=k=>S.owned.includes(k)||(S.hero&&(S.hero.loot||[]).includes(k));
 const fmtG=n=>Math.round(n).toLocaleString('ko-KR')+' 골드';
@@ -4497,7 +4497,7 @@ function animTick(now){
 }
 requestAnimationFrame(animTick);
 </script>
-<script src="./ui.js?v=12301745"></script>
+<script src="./ui.js?v=12301755"></script>
 <script src="./online.js?v=12301745"></script>
 </body>
 </html>
