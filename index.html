@@ -851,7 +851,7 @@ function fight(A,B){
       if(v.hp<=0) lethal(v,`하늘이 갈라지며 벼락이 ${v.name}의 정수리에 꽂혔다! 연기만 피어오른다.`,null,'콰르릉');
       else push({text:pick([`콰르릉! 벼락이 ${v.name}에게 떨어졌다! 머리카락이 곤두섰다. (-${d})`,`하늘이 번쩍! ${v.name}, 벼락을 맞고 부들부들 떤다. (-${d})`,`오딘이 노했다! 벼락이 ${v.name}의 몸을 꿰뚫었다. (-${d})`]),kind:'bolt',target:idOf(v),word:'콰르릉',dmg:d});
       if(!alive()) break; }
-    if(wx==='spring'&&rounds>=2&&Math.random()<0.09){
+    if(wx==='spring'&&rounds>=2&&Math.random()<0.01){ // 봄날 화해: 전체 결투의 0.5% 안팎 (0.09면 4%, 봄날엔 절반 가까이 화해해서 낮춤)
       push({text:pick([`따스한 봄바람에 ${A.name}와(과) ${B.name}, 주먹을 내렸다. 서로 어깨를 두드리고 술 마시러 갔다.`,`꽃잎이 흩날리자 ${A.name}와(과) ${B.name}, 갑자기 싸울 맛이 뚝 떨어졌다. 껄껄 웃으며 화해했다.`,`날이 너무 좋다. ${A.name}와(과) ${B.name}, 피 대신 술잔을 나누기로 했다.`]),kind:'peace',word:'화해'});
       draw=true; break; }
     [A,B].forEach(x=>{ x.stam=Math.min(x.maxSta,x.stam+3+x.st.sta*0.03); });
