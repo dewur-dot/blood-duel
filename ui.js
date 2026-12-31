@@ -3,7 +3,7 @@
    전쟁터·발할라·부활·국가 전쟁은 지우지 않고 game-config.js 의 features 스위치로 숨겨 둔 상태. */
 const CFG=window.BLOOD_DUEL_CONFIG||{}, FT=CFG.features||{}, PAY=CFG.pay||{}, PRODUCTS=(CFG.products||[]).filter(p=>FT.sellGold||!p.gold), BIZ=CFG.business||{};
 let V5=!!(window.BDE&&BDE.ok); // 새 3D 엔진을 쓸 수 있는가
-const SND=V5?BDE.Sound:{play(){},unlock(){},set(){},drums(){},stopDrums(){}};
+const SND=V5?BDE.Sound:{play(){},unlock(){},set(){},drums(){},stopDrums(){},loop(){},stop(){},quiet(){},room(){},battle(){},prefetch(){},swell(){}};
 document.body.classList.add('v5');
 { const h=document.createElement('div'); h.id='hall'; h.setAttribute('aria-hidden','true'); h.innerHTML='<div class="hin"><i class="fl a"></i><i class="fl b"></i></div>'; document.body.prepend(h); }
 if(S.gfx&&!S.gfx.v5){ S.gfx={q:IS_PHONE?'mid':'high',mode:'3d',v5:1}; saveState(); } // 새 엔진에 맞춰 그래픽 설정을 한 번 새로 잡음
@@ -53,7 +53,7 @@ function mount5(keep){
     const old=keep&&keep.get(d.k); if(old){ keep.delete(d.k); old.id=cv.id; cv.replaceWith(old); return; } // 화면을 다시 그려도 움직이던 전사는 그대로
     cv._k=d.k; BDE.mount(cv,{h:d.h,mode:d.mode,dead:d.dead,static:d.static,onReady:()=>{ if(d.mode==='birth'&&ui.onBirth) ui.onBirth(); },
       onFail:()=>{ const s=cv.nextElementSibling; if(s) s.textContent=''; cv.outerHTML=drawPortrait(Object.assign({},d.h,{flag:''}),d.dead); if(d.mode==='birth'&&ui.onBirth) ui.onBirth(); },
-      onShout:()=>{ SND.play('cheer',.7); const b=cv.closest('.dhs'); if(b){ b.classList.remove('shout'); void b.offsetWidth; b.classList.add('shout'); } }}); });
+      onShout:()=>{ SND.play('roar',.8,{rate:d.h.g&&d.h.g.sex==='f'?1.24:1}); vib([30,30,60]); const b=cv.closest('.dhs'); if(b){ b.classList.remove('shout'); void b.offsetWidth; b.classList.add('shout'); } }}); });
   E3.clear();
 }
 /* 작은 얼굴 그림: 뒤에서 한 명씩 그려 그림 파일로 바꿔 끼운다. 화면에 그림판을 여러 개 두지 않아 깜박이지 않는다 */
@@ -83,7 +83,7 @@ render=function(){
   if((view==='rolling'&&ui.rolling||view==='born')&&$('#br3')) return; // 태어나는 중에는 다시 그리지 않는다
   if(!FT.valhalla&&view==='valhalla'||!FT.war&&view==='war') view=S.hero?'card':'home';
   clearTimeout(ui.timer); (ui.tms||[]).forEach(clearTimeout); ui.tms=[];
-  if(ui.b5){ ui.b5.dispose(); ui.b5=null; } if(view!=='battle'){ ui.playing=null; SND.stopDrums(); if(V5) BDE.studio.resume(); }
+  if(ui.b5){ ui.b5.dispose(); ui.b5=null; } if(view!=='battle'){ ui.playing=null; SND.quiet(); if(V5) BDE.studio.resume(); }
   const keep=new Map(); if(V5&&view!=='battle') document.querySelectorAll('canvas.e3d').forEach(c=>{ if(c._k&&c._s&&!c._s.failed) keep.set(c._k,c); });
   const nobody=!S.hero&&(view==='home'||view==='card')&&(ui.tab||'stat')==='stat';
   const nav=!NONAV.includes(view)&&!isNew();
@@ -309,28 +309,28 @@ const BSTEPS=[ // key, 이름, 그 부위의 유전자, 카메라(0 전신 ~ 1 �
   ['hair','머리카락',['hairStyle','hairColor','hairVol','beard','khat'],.82,g=>(HAIRN[g.hairStyle]||'')+(g.beard?` · ${BEARDN[g.beard]}`:'')]
 ];
 const CP=o=>JSON.parse(JSON.stringify(o));
-function birthPlan(h){ // 전사 한 명의 탄생 순서표. 정해진 부위는 굳히고, 다음 부위만 바꿔 본다
+function birthPlan(h){ // 전사 한 명의 탄생 순서표. 정해진 부위는 굳히고, 아직 안 정해진 부위는 전부 한꺼번에 뒤섞는다
   const F=h.g, put=(g,src,keys)=>{ keys.forEach(k=>{ if(k in F.p) g.p[k]=src.p[k]; else if(k in src) g[k]=CP(src[k]); }); return g; };
   const g0=CP(F); Object.keys(g0.p).forEach(k=>g0.p[k]=5.5); g0.p.muscle=5; Object.assign(g0,{bulk:0,expr:'calm',armOk:[true,true],legOk:[true,true],cm:175}); let cur=g0; const steps=[];
-  BSTEPS.forEach(([key,name,keys,cam,say])=>{ const geo=!['tall','skin','hair'].includes(key), cands=[]; let side=Math.random()<.5;
-    for(let n=0;n<(key==='hair'?2:3);n++){ const r=newGenes(F.sex,F.eth); if(geo){ side=!side; keys.forEach(k=>{ if(k in r.p) r.p[k]=cam?(side?RI(9,12):RI(-1,2)):(side?RI(8,10):RI(1,3)); }); // 얼굴은 바뀌는 게 눈에 보이게 더 크게
-      if(key==='body') r.bulk=side&&F.sex!=='f'?R(0,3):0; } if(key==='skin') r.skin=side?RI(6,10):RI(1,4),side=!side; const g=put(CP(cur),r,keys); cands.push({g,txt:say(g),tall:tallOf(g.cm)}); }
+  const wild=(g,r,[key,,keys,cam],big,side)=>{ const geo=!['tall','skin','hair'].includes(key); if(geo) keys.forEach(k=>{ if(k in r.p) r.p[k]=cam?(big?(side?RI(9,12):RI(-1,2)):RI(1,10)):(big?(side?RI(8,10):RI(1,3)):RI(2,9)); }); if(key==='body') r.bulk=big?(side&&F.sex!=='f'?R(0,3):0):0; if(key==='skin') r.skin=side?RI(6,10):RI(1,4); return put(g,r,keys); };
+  BSTEPS.forEach((st,i)=>{ const [key,name,keys,cam,say]=st, geo=!['tall','skin','hair'].includes(key), cands=[]; let side=Math.random()<.5;
+    for(let n=0;n<(key==='hair'?2:4);n++){ side=!side; const g=CP(cur); wild(g,newGenes(F.sex,F.eth),st,true,side); BSTEPS.slice(i+1).forEach(x=>wild(g,newGenes(F.sex,F.eth),x,false,Math.random()<.5)); cands.push({g,txt:say(g),tall:tallOf(key==='tall'?(side?RI(195,235):RI(60,150)):g.cm),all:BSTEPS.map((x,j)=>j<i?'':x[4](g))}); }
     cur=put(CP(cur),F,keys); steps.push({key,name,cam,geo,skin:key==='skin',eye:key==='eye',hair:key==='hair',tall:key==='tall',cands,fin:{g:cur,txt:say(cur),tall:tallOf(F.cm)}}); });
-  const hs=steps[steps.length-1].cands.map(c=>Object.assign({},h,{g:c.g})); return {h,g0,steps,hairs:hs};
+  const hs=steps[steps.length-1].cands.map(c=>Object.assign({},h,{g:c.g})); return {h,g0,steps,hairs:hs,gold:(h.tags||[]).some(t=>t[1]),rush:()=>ui.ignite};
 }
 const tallOf=cm=>Math.max(.34,Math.min(1.14,.93*Math.pow(cm/175,.6)));
 /* 다음에 태어날 전사를 첫 화면에서 미리 만들어 둔다. 버튼을 누른 뒤에는 보여주기만 하면 되니 버벅이지 않는다 */
 function prepNext(){ if(!V5||S.hero||ui.next||ui.rolling||!S.natAsked) return; const h=newHero(S.flag); if(h.g.cm) h.cm=h.g.cm; const n=ui.next={h,flag:S.flag};
   if(window.DuelOnline&&DuelOnline.nameTaken) (async()=>{ for(let i=0;i<4&&await DuelOnline.nameTaken(h.name);i++) h.name=nameFor(S.flag||pick(FLAGS),h.g.sex); })().catch(()=>{}); // 남이 쿠폰으로 지은 이름과 겹치면 다시 짓는다
   n.p=BDE.prepBirth(birthPlan(h)).then(b=>n.b=b).catch(e=>{ console.warn('탄생 준비 실패',e); n.bad=true; }); }
-function birthHtml(h,shown){ return `<section class="br3${shown?' shown':''}" id="br3">${!V5?`<div class="e3d ready old2d">${drawChar(h,false,360)}</div>`:shown?e3(h,'birth'):`<canvas class="e3d" id="bcv" aria-label="태어나는 전사"></canvas>`}<div class="flash"></div>${shown?birthInfo(h):`<ol class="bdots" id="bdots" aria-hidden="true">${BSTEPS.map(()=>'<li></li>').join('')}</ol><div class="fate" id="fate" aria-live="polite"><small>신들이 뼈를 던진다</small></div><button class="linkbtn" data-act="skiproll">바로 본다</button>`}</section>`; }
+function birthHtml(h,shown){ return `<section class="br3${shown?' shown':''}" id="br3">${!V5?`<div class="e3d ready old2d">${drawChar(h,false,360)}</div>`:shown?e3(h,'birth'):`<canvas class="e3d" id="bcv" aria-label="태어나는 전사"></canvas>`}<div class="flash"></div>${shown?birthInfo(h):`<ol class="forge" id="forge" aria-hidden="true">${BSTEPS.map(x=>`<li><small>${x[1]}</small><b></b></li>`).join('')}</ol><div class="fate" id="fate" aria-live="polite"><small>신들이 뼈를 던진다</small></div><button class="linkbtn" data-act="skiproll">바로 본다</button>`}</section>`; }
 function birthInfo(h){ return `<div class="info"><h1>${flg(h)}${esc(h.name)}</h1><p>${esc(h.nick)}, ${fmtH(h.cm)}, ${fmtKg(h.kg)}</p>${h.tags&&h.tags.length?`<div class="tags">${h.tags.slice(0,6).map(t=>`<span class="tag${t[1]?' rare':''}">${t[0]}</span>`).join('')}</div>`:'<br>'}<button class="cta" data-act="bornok"><b>${ui.incoming?`${esc(ui.incoming.name)}에게 간다`:'세상에 나간다'}</b></button></div>`; }
 views.rolling=()=>birthHtml(ui.rollFin,false); views.born=bornView=()=>S.hero?birthHtml(S.hero,true):homeView();
 /* 버튼을 누르면: 룬이 달아오르다(준비가 덜 됐으면 여기서 기다림) 번쩍 → 탄생. 움직임은 모두 CSS라 끊기지 않는다 */
 async function igniteThen(go){
-  if(ui.ignite) return; ui.ignite=true; prepNext(); const n=ui.next, b=document.querySelector('.bigroll'), t0=performance.now(); if(b) b.classList.add('lit'); SND.play('drum'); vib([50,60,50,60,90]);
+  if(ui.ignite) return; ui.ignite=true; prepNext(); const n=ui.next, b=document.querySelector('.bigroll'), t0=performance.now(); if(b) b.classList.add('lit'); SND.unlock(); SND.play('drum'); SND.play('heart',.9,{at:.35}); SND.play('riser',.5,{at:.1,rate:1.5}); vib([50,60,50,60,90]);
   if(n&&n.p) await Promise.race([n.p,new Promise(r=>setTimeout(r,25000))]); const left=850-(performance.now()-t0); if(left>0) await new Promise(r=>setTimeout(r,left));
-  const w=document.createElement('div'); w.className='whiteout'; document.body.append(w); SND.play('heavy'); await new Promise(r=>setTimeout(r,170)); ui.ignite=false; go(); setTimeout(()=>w.remove(),900);
+  const w=document.createElement('div'); w.className='whiteout'; document.body.append(w); SND.play('boom'); SND.play('drum'); await new Promise(r=>setTimeout(r,170)); ui.ignite=false; go(); setTimeout(()=>w.remove(),900);
 }
 /* 태어나기 전에 국적을 한 번 묻는다. 고른 나라에 맞춰 생김새와 이름이 정해진다 */
 function startRoll(){ if(ui.rolling||ui.ignite) return; if(S.natAsked){ igniteThen(roll); return; } view='nation'; render(); try{ window.scrollTo(0,0); }catch(_){} }
@@ -339,18 +339,21 @@ views.nation=nationView=function(){ const l=FLAGS.slice().sort((a,b)=>a==='🇰�
 roll=function(){
   if(ui.rolling) return; prepNext(); const n=ui.next; ui.next=null; ui.rolling=true; ui.tab='stat';
   const h=n?n.h:newHero(S.flag); h.flag=S.flag||''; if(h.g.cm) h.cm=h.g.cm; ui.rollFin=h; view='rolling'; render(); try{ window.scrollTo(0,0); }catch(e){}
-  const el=()=>$('#fate'), nameIt=()=>{ const f=el(); if(!f) return; f.innerHTML='<small>이름</small><b id="bnm"></b>'; const c=[...h.name]; let i=0; const nx=()=>{ if(!ui.rolling) return; if(i>=c.length){ ui.rollT=setTimeout(doneRoll,750); return; } const q=$('#bnm'); if(!q) return; q.textContent+=c[i++]; SND.play('drum',.6); vib(15); ui.rollT=setTimeout(nx,c.length>7?170:260); }; nx(); };
-  if(n&&n.b&&!n.bad){ const b=ui.birth=n.b; BDE.studio.paused=false; BDE.studio.roll($('#bcv'),b);
-    b.play({ step:(i,s)=>{ const f=el(); if(f) f.innerHTML=`<small>${s.name}</small><b class="spin">&nbsp;</b>`; const d=document.querySelectorAll('#bdots li')[i]; if(d) d.className='on'; },
-      spin:txt=>{ const q=el()&&el().querySelector('b'); if(q) q.textContent=txt; SND.play('tap'); },
-      lock:(i,s)=>{ const f=el(); if(f) f.innerHTML=`<small>${s.name}</small><b class="lock">${esc(s.fin.txt)}</b>`; const d=document.querySelectorAll('#bdots li')[i]; if(d) d.className='ok'; SND.play('drum'); vib(28); }, done:nameIt }); return; }
+  const el=()=>$('#fate'), nameIt=()=>{ const f=el(); if(!f) return; const c=[...h.name]; f.className='fate name'; f.innerHTML=`<small>신들이 부르는 이름</small><b id="bnm" aria-label="${esc(h.name)}">${c.map(x=>`<i aria-hidden="true">${x===' '?'&nbsp;':esc(x)}</i>`).join('')}</b>`; f.style.setProperty('--n',c.length); const q=f.querySelectorAll('i'); let i=0;
+    const nx=()=>{ if(!ui.rolling) return; if(i>=c.length){ ui.rollT=setTimeout(doneRoll,700); return; } q[i].className='in'; const last=i===c.length-1; i++; if(c[i-1]!==' '){ SND.play('anvil',last?1:.7,{rate:last?.82:1+(i%3)*.03}); if(last) SND.play('drum',1); if(ui.birth) ui.birth.hammer(last?1.4:.8); vib(last?[30,30,90]:26); } ui.rollT=setTimeout(nx,c.length>7?190:300); }; ui.rollT=setTimeout(nx,250); };
+  if(n&&n.b&&!n.bad){ const b=ui.birth=n.b, box=$('#br3'), li=()=>document.querySelectorAll('#forge li'), flash=c=>{ const f=box&&box.querySelector('.flash'); if(!f) return; f.className='flash'; void f.offsetWidth; f.className='flash '+c; }; BDE.studio.paused=false; BDE.studio.roll($('#bcv'),b); SND.loop('forge',.55,2); SND.loop('wind',.18,2);
+    b.play({ step:(i,s)=>{ const f=el(); if(f) f.innerHTML=`<small>${s.name}</small><b class="spin">&nbsp;</b>`; const d=li()[i]; if(d) d.className='on'; if(i===0&&box) box.classList.add('go'); SND.play('whoosh',.4); },
+      spin:(c,j,last)=>{ const q=el()&&el().querySelector('b'); if(q) q.textContent=c.txt; if(c.all) li().forEach((x,k)=>{ if(c.all[k]&&x.className!=='ok') x.lastChild.textContent=c.all[k]; }); SND.play('tick',last?1.1:.75,{rate:.9+j*.035}); if(j%3===0) vib(8); },
+      lock:(i,s)=>{ const f=el(); if(f) f.innerHTML=`<small>${s.name}</small><b class="lock">${esc(s.fin.txt)}</b>`; const d=li()[i]; if(d){ d.className='ok'; d.lastChild.textContent=s.fin.txt; } flash('hit'); SND.play('anvil',s.cam>.8?.8:1,{rate:.9+i*.022}); if(s.cam<.5) SND.play('crack',.8); if(s.hair) SND.play('ignite',.7); vib([34,20,16]); },
+      fx:k=>{ if(k==='crack'){ SND.play('crack',1); SND.play('heart',1); vib(30); } else if(k==='shatter'){ flash('big'); SND.play('shatter',1); SND.play('boom',.8); vib([60,30,90]); } else if(k==='rise'){ const f=el(); if(f) f.innerHTML=''; if(box) box.classList.add('up'); SND.play('riser',1); [0,.75,1.35,1.75].forEach(t=>SND.play('heart',1,{at:t})); vib([30,220,30,180,30,140,30,100,30]); }
+        else if(k==='boom'){ flash('bolt'); SND.play('thunder',1); SND.play('shatter',.75); SND.play('boom',1); vib([140,40,180]); } else if(k==='roar'){ const f=h.g.sex==='f'; SND.play('roar',1,{rate:f?1.24:Math.max(.86,Math.min(1.12,Math.pow(178/(h.cm||178),.35)))}); SND.play('horn',.7,{at:.15}); if(b.d.gold) SND.play('gong',.8,{at:.05}); vib([50,30,120]); } }, done:nameIt }); return; }
   if(n&&!n.b&&V5) n.p.then(()=>{ if(n.b) n.b.dispose(); }); // 준비가 끝내 안 되면 글자로만
-  const F=[['키',fmtH(h.cm)],['몸무게',fmtKg(h.kg)],...(h.tags||[]).slice(0,2).map(t=>['타고난 것',t[0]])]; let i=0; const nx=()=>{ if(!ui.rolling) return; const f=el(); if(!f) return; if(i>=F.length){ nameIt(); return; } const x=F[i++]; f.innerHTML=`<small>${x[0]}</small><b class="lock">${esc(x[1])}</b>`; SND.play('drum',.7); ui.rollT=setTimeout(nx,800); }; nx();
+  const F=[['키',fmtH(h.cm)],['몸무게',fmtKg(h.kg)],...(h.tags||[]).slice(0,2).map(t=>['타고난 것',t[0]])]; let i=0; const nx=()=>{ if(!ui.rolling) return; const f=el(); if(!f) return; if(i>=F.length){ nameIt(); return; } const x=F[i++]; f.innerHTML=`<small>${x[0]}</small><b class="lock">${esc(x[1])}</b>`; SND.play('anvil',.8); ui.rollT=setTimeout(nx,800); }; nx();
 };
 doneRoll=function(){
-  if(!ui.rolling) return; delete S.seasonNote; clearTimeout(ui.rollT); S.hero=ui.rollFin; ui.rollFin=null; ui.rolling=false; view='born'; if(S.nameKey&&window.DuelOnline&&DuelOnline.freeName) DuelOnline.freeName(); sync(S.hero,true); saveState(); SND.play('heavy'); SND.play('horn'); vib([40,40,140]);
-  const B=ui.birth; ui.birth=null; if(B){ B.finish(); BDE.studio.adopt(S.hero,B.a); B.dispose(true); }
-  const b=$('#br3'); if(!b||!B&&V5){ render(); return; } ['#fate','#bdots'].forEach(q=>{ const x=$(q); if(x) x.remove(); }); const sk=b.querySelector('.linkbtn'); if(sk) sk.remove(); b.classList.add('shown'); b.insertAdjacentHTML('beforeend',birthInfo(S.hero));
+  if(!ui.rolling) return; delete S.seasonNote; clearTimeout(ui.rollT); S.hero=ui.rollFin; ui.rollFin=null; ui.rolling=false; view='born'; if(S.nameKey&&window.DuelOnline&&DuelOnline.freeName) DuelOnline.freeName(); sync(S.hero,true); saveState(); const B=ui.birth; ui.birth=null; const cut=B&&B.st!=='end'; SND.play('boom'); if(cut){ SND.play('thunder',.8); SND.play('roar',.9,{at:.2,rate:S.hero.g.sex==='f'?1.24:1}); } else if(!B) SND.play('horn'); else SND.play('drum'); SND.loop('forge',.32,2); vib([40,40,140]);
+  if(B){ B.finish(); BDE.studio.adopt(S.hero,B.a); B.dispose(true); }
+  const b=$('#br3'); if(!b||!B&&V5){ render(); return; } ['#fate','#forge'].forEach(q=>{ const x=$(q); if(x) x.remove(); }); const sk=b.querySelector('.linkbtn'); if(sk) sk.remove(); const fl=b.querySelector('.flash'); if(fl) fl.className='flash'; b.classList.add('shown'); b.insertAdjacentHTML('beforeend',birthInfo(S.hero));
 };
 
 /* ---------- 결투 ---------- */
@@ -374,14 +377,14 @@ function impact5(e){ // 주먹이 닿는 순간: 말풍선 대신 숫자, 화면
 }
 const fightLook=h=>Object.assign({},h,{g:Object.assign({},h.g,{expr:['snarl','grin','gape'].includes(h.g.expr)?h.g.expr:'angry'})});
 play=async function(){
-  if(!V5) return old.play(); const r=ui.rep, t0=performance.now(); ui.playing=r; ui.done5=false; shown=0; SND.stopDrums(); setHp(r.hp0||r.me.maxhp,r.hpB0||r.foe.maxhp);
+  if(!V5) return old.play(); const r=ui.rep, t0=performance.now(); ui.playing=r; ui.done5=false; shown=0; SND.quiet(); const sndReady=SND.battle(); setHp(r.hp0||r.me.maxhp,r.hpB0||r.foe.maxhp);
   BDE.studio.free(); const we=r.log.find(x=>x.kind==='weather'), w=we?we.w:'clear';
   const loser=r.draw||r.fled?null:r.win?'B':'A', mercy=loser&&(r.replay?(r.kneel?loser:false):r.mercy==='ask'||r.mercy==='spared'?'B':r.sparedMe||r.fate?'A':false);
   let B; try{ B=new BDE.Battle($('#st5'),{me:fightLook(r.me),foe:fightLook(r.foe),visA:vis5(r.me),visB:vis5(r.foe),weather:w,mercy,q:S.gfx.q||'mid'}); ui.b5=B; await Promise.race([B.init(),new Promise((_,j)=>setTimeout(()=>j(new Error('느림')),60000))]); if(!B.ok) return; }
   catch(e){ console.error('새 결투장 실패, 옛 화면으로',e); if(ui.b5!==B||ui.rep!==r) return; try{ B&&B.dispose(); }catch(_){} ui.b5=null; ui.playing=null; V5=false; document.body.classList.remove('v5'); render(); return; }
-  await new Promise(q=>setTimeout(q,Math.max(0,1300-(performance.now()-t0)))); if(ui.b5!==B) return;
+  await new Promise(q=>setTimeout(q,Math.max(0,1300-(performance.now()-t0)))); await Promise.race([sndReady,new Promise(q=>setTimeout(q,1500))]); if(ui.b5!==B) return;
   const L=$('#fload'); if(L){ L.classList.add('out'); setTimeout(()=>L.remove(),600); }
-  B.rate=S.fast?2.1:1.05; B.start(); SND.play('horn'); SND.drums(); B.intro(2.4); if(ui.skipQ){ ui.skipQ=false; skip(); return; }
+  B.rate=S.fast?2.1:1.05; B.start(); SND.play('horn',.62); SND.room(.16); SND.drums(.42); SND.loop('crowd',.4,1.5); if(['rain','storm'].includes(w)) SND.loop('rain',w==='storm'?.75:.6,1.5); if(['snow','storm','cloudy'].includes(w)) SND.loop('wind',w==='cloudy'?.25:.55,1.5); if(w==='storm') SND.play('thunder',.45,{at:1.6}); B.intro(2.4); if(ui.skipQ){ ui.skipQ=false; skip(); return; }
   const step=()=>{ if(ui.b5!==B||ui.done5) return; if(shown>=r.log.length){ B.after(.7,finish); return; } const e=r.log[shown++]; cap(e); if(e.kind==='bolt'||(e.kind==='kill'&&!e.by&&/벼락/.test(e.text||''))) flash5(); let d=1; try{ d=B.event(e,()=>impact5(e)); }catch(er){ console.error(er); impact5(e); } B.after(Math.max(d,.5)+.12,step); };
   B.after(1.15,step);
 };
@@ -442,11 +445,11 @@ function brag(){ const r=ui.rep; if(!r) return; const t=r.draw?`${r.me.name}, ${
   if(navigator.share) navigator.share({title:'피의 결투',text,url}).catch(()=>{}); else { const b=document.querySelector('[data-act="x-brag"]'); try{ navigator.clipboard.writeText(text+'\n'+url).then(()=>{ if(b) b.textContent='복사했다. 붙여넣어라'; }); }catch(e){} } }
 
 /* ---------- 누르기 ---------- */
-document.addEventListener('pointerdown',()=>SND.unlock(),{capture:true});
+['pointerdown','touchend','click'].forEach(n=>document.addEventListener(n,()=>{ if(S.sound) SND.unlock(); },{capture:true,passive:true}));
 app.addEventListener('click',e=>{ // 숨긴 기능은 어떤 길로도 열리지 않게
   const b=e.target.closest&&e.target.closest('[data-act]'); if(!b) return; const a=b.dataset.act;
   if((['war','warSkip','warGen'].includes(a)&&!FT.war)||(['valhalla','altar'].includes(a)&&!FT.valhalla)||(['revive','revask','revno'].includes(a)&&!FT.revive)||(a==='season'&&!FT.season1)){ e.stopImmediatePropagation(); return; }
-  SND.play('tap');
+  if(a==='x-nav'||a==='tab'||a==='scat'||a==='x-arm'||a==='back') SND.play('page'); else if(a==='equipyes'||a==='x-try') SND.play((a==='x-try'?b.dataset.k==='w':ui.askEquip&&ui.askEquip.k==='w')?'draw':'equip',.8); else if(a==='challenge'||a==='practice'||a==='x-rematch'||a==='x-again') SND.play('drum',.8); else if(a==='x-send') SND.play('horn',.45); else if(!['roll','setnat','buy','wear'].includes(a)) SND.play('tap'); if(a==='buy'||a==='wear'){ const g0=S.gold, o0=JSON.stringify([S.hero&&S.hero.weapon,S.hero&&S.hero.outfit]); setTimeout(()=>SND.play(S.gold<g0?'coin':JSON.stringify([S.hero&&S.hero.weapon,S.hero&&S.hero.outfit])!==o0?(a==='buy'?'draw':'equip'):'no'),0); }
   if(a==='roll'){ e.stopImmediatePropagation(); if(ui.rolling||ui.ignite||(S.pendingDuel&&S.hero)) return; startRoll(); }
   if(a==='setnat'&&!S.hero){ e.stopImmediatePropagation(); const d=b.dataset; if(!FLAGS.includes(d.f)||ui.ignite) return; S.flag=d.f; S.natAsked=1; saveState(); if(ui.next&&ui.next.flag!==d.f){ const o=ui.next; ui.next=null; if(o.p) o.p.then(()=>{ if(o.b) o.b.dispose(); }); } view=ui.incoming?'incoming':'home'; ui.tab='stat'; render(); try{ window.scrollTo(0,0); }catch(_){} igniteThen(roll); return; }
   if(a==='rename'){ e.stopImmediatePropagation(); renameHero(b); return; }
@@ -472,7 +475,7 @@ app.addEventListener('click',e=>{
   else if(a==='send'){ const t=$('#letter'); if(t) ui.letter=t.value.slice(0,200); const m=$('#sendmsg'); if(m) m.textContent='결투장을 쓰는 중…'; DuelOnline.send(d.s==='kakao'?'kakao':'share'); }
   else if(a==='spd'){ S.fast=!S.fast; saveState(); b.classList.toggle('on',S.fast); b.setAttribute('aria-pressed',S.fast); if(ui.b5) ui.b5.rate=S.fast?2.1:1.05; }
   else if(a==='brag') brag();
-  else if(a==='snd'){ S.sound=d.v==='true'; SND.set(S.sound); saveState(); render(); if(S.sound) SND.play('drum'); }
+  else if(a==='snd'){ S.sound=d.v==='true'; SND.set(S.sound); saveState(); render(); if(S.sound){ SND.unlock(); SND.play('drum'); } }
   else if(a==='vib'){ S.vibe=d.v==='true'; saveState(); render(); vib(40); }
   else if(a==='q'){ S.gfx.q=d.v; saveState(); render(); }
   else if(a==='inv'){ if(window.DuelOnline) DuelOnline.setNoInvite(d.v!=='true'); }
@@ -481,6 +484,6 @@ app.addEventListener('click',e=>{
   else if(a==='restore') restoreSheet();
 });
 if(ui.incoming) ui.tab='stat';
-document.addEventListener('visibilitychange',()=>{ if(document.hidden) SND.stopDrums(); });
+setTimeout(()=>SND.prefetch('core'),1200); setTimeout(()=>SND.prefetch('battle'),6000);
 render();
 if(V5) BDE.load().then(()=>{ if(!S.hero) prepNext(); }).catch(e=>console.warn('전사 자료 미리 받기 실패',e));
