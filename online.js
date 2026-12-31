@@ -411,16 +411,28 @@
   }
   /* 랭킹: 실제로 플레이한 전사들 */
   const pushT={}, pushed={};
-  function pushHero(h,alive){
+  const sha=async t=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(t))),x=>x.toString(16).padStart(2,'0')).join('');
+  const takeHero=async id=>{ const db=await boardReady; await db.collection('moves').doc(id).set({uid:firebase.auth().currentUser.uid,code:S.saveCode}); };
+  // 버린 전사는 명예의 전당에서 뺀다 (내 것이고 살아 있을 때만 지워진다)
+  function retire(id){ if(!id) return; clearTimeout(pushT[id]); delete pushed[id]; boardReady.then(db=>db.collection(HC).doc(id).delete()).catch(e=>console.warn('버린 전사 지우기 실패',e&&e.code||e)); if(ui.board) ui.board=ui.board.filter(x=>x.id!==id); }
+  // 예전 판에서 남은 내 옛 전사를 한 번 치운다
+  async function sweep(){ if(S.swept) return; try{ const db=await boardReady, me=firebase.auth().currentUser.uid, qs=await db.collection(HC).where('uid','==',me).where('alive','==',true).get(); qs.forEach(d=>{ if(!S.hero||d.id!==S.hero.id) retire(d.id); }); S.swept=1; saveState(); }catch(e){ console.warn('옛 전사 정리 실패',e&&e.code||e); } }
+  // 같은 전사가 둘이면(예전 판에서 기기를 옮긴 경우) 나중 기록만 보여준다
+  function oneEach(l){ const m=new Map(); l.forEach(e=>{ const g=Object.assign({},e.g); delete g.bulk; const k=e.name+'|'+e.cm+'|'+JSON.stringify(g), o=m.get(k); if(!o||(e.t||0)>(o.t||0)) m.set(k,e); }); return l.filter(e=>[...m.values()].includes(e)); }
+  function pushHero(h,alive,again){
     if(!h||!h.id) return;
     const data={hero:packDuel(h,''),name:String(h.name||'').slice(0,20),kills:Math.max(0,h.wins|0),alive:!!alive};
-    const sig=JSON.stringify([data.hero,data.name,data.kills,data.alive]); if(pushed[h.id]===sig){ clearTimeout(pushT[h.id]); return; }
+    const sig=JSON.stringify([data.hero,data.name,data.kills,data.alive,S.saveCode||'']); if(pushed[h.id]===sig){ clearTimeout(pushT[h.id]); return; }
     clearTimeout(pushT[h.id]);
     pushT[h.id]=setTimeout(async()=>{
       try{
         const db=await boardReady, uid=firebase.auth().currentUser.uid;
-        await db.collection(HC).doc(h.id).set({...data,uid,updatedAt:firebase.firestore.FieldValue.serverTimestamp()}); pushed[h.id]=sig;
-      }catch(error){ console.warn('랭킹 저장 실패',error&&error.code||error); }
+        const sv=S.saveCode?await sha(S.saveCode):'';
+        await db.collection(HC).doc(h.id).set({...data,uid,...(sv?{sv}:{}),updatedAt:firebase.firestore.FieldValue.serverTimestamp()}); pushed[h.id]=sig;
+      }catch(error){
+        // 다른 기기가 이 전사를 이어받았다: 최신 기록을 먼저 받고, 그래도 내 전사면 넘겨받아 다시 올린다
+        if(error&&error.code==='permission-denied'&&S.saveCode&&alive&&!again&&S.hero&&S.hero.id===h.id){ try{ await doSave(); if(S.hero&&S.hero.id===h.id){ await takeHero(h.id); pushHero(S.hero,true,true); } return; }catch(e){ error=e; } }
+        console.warn('랭킹 저장 실패',error&&error.code||error); }
     },alive?3000:0);
   }
   // 시즌 2 = heroes2, 시즌 1 기록은 heroes 컬렉션에 따로 보관 (읽기 전용)
@@ -435,7 +447,8 @@
       const qs=part||await (!old&&HC===OLDC&&SEASON.start?db.collection(HC).where(firebase.firestore.FieldPath.documentId(),'>=',SEASON.start.toString(36)).limit(400):db.collection(old?'heroes':HC).orderBy('kills','desc').limit(200)).get(); // 현생·발할라로 나눠 보여주려고 넉넉히
       const list=[];
       qs.forEach(doc=>{ if(!old&&HC===OLDC&&bornAt(doc.id)<SEASON.start) return; const d=doc.data(), h=d&&unpackDuel(d.hero); if(!h) return;
-        list.push({id:doc.id,name:h.name,flag:h.flag||'',nick:h.nick,g:h.g,st:h.st,cm:h.cm,kg:h.kg,outfit:h.outfit,weapon:h.weapon,tags:h.tags,kills:Math.max(0,d.kills|0),alive:d.alive!==false,uid:d.uid||''}); });
+        list.push({id:doc.id,name:h.name,flag:h.flag||'',nick:h.nick,g:h.g,st:h.st,cm:h.cm,kg:h.kg,outfit:h.outfit,weapon:h.weapon,tags:h.tags,kills:Math.max(0,d.kills|0),alive:d.alive!==false,uid:d.uid||'',t:(d.updatedAt&&d.updatedAt.seconds)||0}); });
+      if(!old) list.splice(0,list.length,...oneEach(list));
       if(old){ ui.board1=list; ui.board1Err=false; } else { boardAt[live]=Date.now(); if(part){ boardPart[live]=list; try{ const o={}; [true,false].forEach(v=>{ if(boardPart[v]) o[v]={at:boardAt[v],l:boardPart[v]}; }); localStorage.setItem(BK,JSON.stringify(o)); }catch(_){} ui.board=(boardPart[true]||[]).concat((boardPart[false]||[]).filter(x=>!(boardPart[true]||[]).some(y=>y.id===x.id))); } else { boardAt[!live]=Date.now(); ui.board=list; } ui.boardErr=false; }
     }catch(error){ console.warn('랭킹 불러오기 실패',error&&error.code||error); if(old) ui.board1Err=true; else ui.boardErr=true; }
     if(view==='rank'){ if(ui.rankRefresh) ui.rankRefresh(); else render(); }
@@ -580,12 +593,15 @@
       if(other){ load(other,S.saveCode); ui.notice='다른 기기에서 이어서 한 기록을 불러왔다.'; if(view!=='battle'){ view=S.hero?'card':'home'; render(); } return; }
       S.saveRev=rev; S.saveAt=Date.now(); ui.saveMsg=''; rawSave(); } finally{ saving=false; } }
   const rawSave=saveState; saveState=function(){ rawSave(); cloudPush(); }; // 저장될 때마다 서버에도
-  function load(d,code){ const o=JSON.parse(d.data), me=firebase.auth().currentUser.uid; const keep={gfx:S.gfx,board:[],seeded:true,duels:[],handledDuels:[],pendingDuel:null,pendingTo:'',pendingReplay:null};
-    if(o.hero&&o.uid&&o.uid!==me) o.hero.id=Date.now().toString(36)+Math.random().toString(36).slice(2,7); // 다른 기기의 전사는 이 기기 이름으로 새로 올린다
-    if(S.pendingDuel) dropPending(); S=Object.assign({hero:null,yard:[],fights:0,flag:'',owned:[],gold:0,renameT:0,rivals:{},hist:[]},o,keep,{saveCode:code,saveRev:d.rev,saveAt:Date.now()}); delete S.uid; if(typeof newSeason==='function') newSeason(); rawSave(); if(S.hero) pushHero(S.hero,true); }
-  async function makeSave(){ await ready; if(!S.saveCode){ S.saveCode=randCode(20); S.saveRev=0; try{ await doSave(); }catch(e){ S.saveCode=null; throw e; } } else await doSave(); }
+  function load(d,code){ const o=JSON.parse(d.data), me=firebase.auth().currentUser.uid, was=S.hero&&S.hero.id, wasCode=S.saveCode, foreign=!!(o.hero&&o.uid&&o.uid!==me); const keep={gfx:S.gfx,board:[],seeded:true,duels:[],handledDuels:[],pendingDuel:null,pendingTo:'',pendingReplay:null};
+    if(S.pendingDuel) dropPending(); S=Object.assign({hero:null,yard:[],fights:0,flag:'',owned:[],gold:0,renameT:0,rivals:{},hist:[]},o,keep,{saveCode:code,saveRev:d.rev,saveAt:Date.now()}); delete S.uid; if(typeof newSeason==='function') newSeason(); rawSave();
+    if(was&&(!S.hero||S.hero.id!==was)&&(!wasCode||wasCode===code)) retire(was);
+    if(S.hero&&!foreign) pushHero(S.hero,true);
+    // 다른 기기의 전사: 같은 기록을 넘겨받는다. 코드 지문이 아직 없는 옛 기록이면 새 번호로 올린다
+    if(foreign&&S.hero){ const id=S.hero.id; takeHero(id).catch(()=>{ if(S.hero&&S.hero.id===id){ S.hero.id=Date.now().toString(36)+Math.random().toString(36).slice(2,7); saveState(); } }).then(()=>{ if(S.hero) pushHero(S.hero,true); }); } }
+  async function makeSave(){ await ready; if(!S.saveCode){ S.saveCode=randCode(20); S.saveRev=0; try{ await doSave(); }catch(e){ S.saveCode=null; throw e; } if(S.hero) pushHero(S.hero,true); } else await doSave(); }
   async function restore(code){ const db=await ready, s=await db.collection('saves').doc(code).get(); if(!s.exists) return false; load(s.data(),code); await doSave().catch(()=>{}); return true; }
-  async function pullSave(){ if(!S.saveCode) return; try{ const db=await ready, s=await db.collection('saves').doc(S.saveCode).get(); if(s.exists&&s.data().dev!==DEV&&s.data().rev>(S.saveRev||0)&&view!=='battle'&&!ui.rolling){ load(s.data(),S.saveCode); ui.notice='다른 기기에서 이어서 한 기록을 불러왔다.'; view=S.hero?'card':'home'; render(); } }catch(_){} }
+  async function pullSave(){ if(!S.saveCode) return; try{ const db=await ready, s=await db.collection('saves').doc(S.saveCode).get(); if(s.exists&&s.data().dev!==DEV&&s.data().rev>(S.saveRev||0)&&view!=='battle'&&!ui.rolling){ load(s.data(),S.saveCode); ui.notice='다른 기기에서 이어서 한 기록을 불러왔다.'; view=S.hero?'card':'home'; render(); await doSave().catch(()=>{}); } }catch(_){} }
 
   /* ---- 카드 결제 (토스페이먼츠). 금액 확인과 승인은 서버(functions/)가 하고, 여기서는 창만 연다 ---- */
   const PAYC=(window.BLOOD_DUEL_CONFIG||{}).pay||{};
@@ -610,9 +626,9 @@
   async function payRetry(){ let v=null; try{ v=JSON.parse(localStorage.getItem('bd-pay')||'null'); }catch(_){} if(!v||!PAYC.enabled) return; try{ await callPay('confirm',v); localStorage.removeItem('bd-pay'); }catch(e){ if(typeof e.code==='string') localStorage.removeItem('bd-pay'); } }
   if(PAYC.enabled){ payReturn(); payRetry(); }
 
-  window.DuelOnline={spendPaid,watchCoupons,nameTaken,claimName,freeName,ask,claim,watchAgain,fate,makeSave,restore,pay,dropPending,prepareKakao,send,open,accept,decline,cancel,checkDuels,isLocked,pushHero,loadBoard,redeem,giveCoupon,mercy,sendTo,declineId,setNoInvite,unblockAll};
+  window.DuelOnline={retire,spendPaid,watchCoupons,nameTaken,claimName,freeName,ask,claim,watchAgain,fate,makeSave,restore,pay,dropPending,prepareKakao,send,open,accept,decline,cancel,checkDuels,isLocked,pushHero,loadBoard,redeem,giveCoupon,mercy,sendTo,declineId,setNoInvite,unblockAll};
   if(S.hero) pushHero(S.hero,true);
-  pullSave();
+  pullSave().then(sweep);
   if(S.dropId){ S.pendingDuel=S.dropId; delete S.dropId; dropPending(); } // 지난 시즌에 보내 둔 결투장은 거둔다
   ready.then(()=>{ const ad=((window.BLOOD_DUEL_SUPPORT||{}).admins)||[]; const u=firebase.auth().currentUser; if(u&&ad.includes(u.uid)){ ui.isAdmin=true; if(view==='card'&&ui.tab==='set') render(); } }).catch(()=>{});
   const match=/#(?:[^#]*&)?duel-id=([A-Za-z0-9]{20})/.exec(location.hash);

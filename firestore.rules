@@ -233,7 +233,8 @@ service cloud.firestore {
     // 명예의 전당 (시즌 4): 실제로 플레이한 전사들. 누구나 읽고, 자기 전사만 쓴다
     match /heroes4/{heroId} {
       function valid() {
-        return request.resource.data.keys().hasOnly(['uid', 'name', 'kills', 'alive', 'hero', 'updatedAt'])
+        return request.resource.data.keys().hasOnly(['uid', 'name', 'kills', 'alive', 'hero', 'updatedAt', 'sv'])
+          && (!('sv' in request.resource.data) || (request.resource.data.sv is string && request.resource.data.sv.size() == 64))
           && request.resource.data.uid == request.auth.uid
           && request.resource.data.name is string && request.resource.data.name.size() <= 20
           && request.resource.data.kills is int && request.resource.data.kills >= 0 && request.resource.data.kills <= 99999
@@ -243,13 +244,27 @@ service cloud.firestore {
       allow get, list: if request.auth != null;
       allow create: if request.auth != null && valid();
       allow update: if request.auth != null && resource.data.uid == request.auth.uid && valid();
+      // 복구 코드로 다른 기기에서 이어 할 때: moves 에 코드를 증명한 사람이 같은 전사를 넘겨받는다 (랭킹에 둘로 남지 않게)
+      allow update: if request.auth != null && valid()
+        && exists(/databases/$(database)/documents/moves/$(heroId))
+        && get(/databases/$(database)/documents/moves/$(heroId)).data.uid == request.auth.uid;
       // 결투에서 이긴 사람은 죽인 상대를 '전사'로만 바꿀 수 있음 (그 결투 기록으로 확인)
       allow update: if request.auth != null
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['alive', 'killedIn', 'updatedAt'])
         && request.resource.data.alive == false
         && request.resource.data.killedIn is string
         && duelKilled(request.resource.data.killedIn, heroId);
-      allow delete: if false;
+      // 버린 전사는 살아 있을 때만 자기가 지울 수 있다. 죽은 기록은 못 지운다
+      allow delete: if request.auth != null && resource.data.uid == request.auth.uid && resource.data.alive == true;
+    }
+    // 전사 넘겨받기 증명: 전사 문서의 sv(복구 코드 지문)와 맞는 코드를 낸 사람만. 아무도 읽을 수 없다
+    match /moves/{heroId} {
+      allow read, delete: if false;
+      allow create, update: if request.auth != null
+        && request.resource.data.keys().hasOnly(['uid', 'code'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.code is string && request.resource.data.code.size() == 20
+        && hashing.sha256(request.resource.data.code).toHexString().lower() == get(/databases/$(database)/documents/heroes4/$(heroId)).data.sv;
     }
     function duelKilled(duelId, heroId) {
       let d = get(/databases/$(database)/documents/duels/$(duelId)).data;
